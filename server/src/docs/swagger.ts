@@ -23,6 +23,8 @@ const registry = new OpenAPIRegistry();
 
 const ingestRequestSchema = z.object({
   file: z.string().openapi({ format: 'binary' }),
+  startPage: z.string().optional().openapi({ description: 'PDF only: first page to read, 1-based. Defaults to 1.' }),
+  maxPages: z.string().optional().openapi({ description: 'PDF only: number of pages to read. Defaults to the whole document.' }),
   payload: z.enum(['true', 'false']).optional().openapi({
     description: 'Whether to embed and index chunks in Qdrant. Defaults to true.',
   }),
@@ -108,7 +110,7 @@ registry.registerPath({
       content: {
         'text/event-stream': {
           schema: z.string().openapi({
-            description: 'SSE events: start, token, sources, suggestions, done, or error. sources and done include retrieved citation chunks. suggestions ({ suggestions: string[] }) carries up to 3 follow-up questions; done also includes suggestions.',
+            description: 'SSE events: start, reasoning (router thinking tokens), token, replace ({ text }: grounding withdrew the streamed answer, show this instead), sources, suggestions ({ text, query } items: text is the label shown, query is the question a click sends), done, or error. sources and done include retrieved citation chunks. suggestions ({ suggestions: string[] }) carries up to 3 follow-up questions; done also includes suggestions.',
           }),
         },
       },
@@ -121,6 +123,20 @@ registry.registerPath({
       description: 'Agent invocation failed',
       content: { 'application/json': { schema: errorSchema } },
     },
+  },
+});
+
+registry.registerPath({
+  method: 'delete',
+  path: '/conversations/{threadId}',
+  tags: ['Agent'],
+  summary: 'Delete one of the current account conversations',
+  security: [{ cookieAuth: [] }],
+  request: { params: z.object({ threadId: z.string() }) },
+  responses: {
+    204: { description: 'Conversation deleted' },
+    401: { description: 'Authentication required', content: { 'application/json': { schema: errorSchema } } },
+    404: { description: 'Conversation not found', content: { 'application/json': { schema: errorSchema } } },
   },
 });
 

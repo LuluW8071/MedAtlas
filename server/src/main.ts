@@ -10,6 +10,7 @@ import { logger } from './config/logger.js';
 import { createOpenApiDocument } from './docs/swagger.js';
 import collectionRoutes from './routes/collection_route.js';
 import healthRoutes from './routes/health_route.js';
+import imagesRoutes from './routes/images_route.js';
 import ingestRoutes from './routes/ingest_route.js';
 import retrieveRoutes from './routes/retrieve_route.js';
 import redisRoutes from './routes/redis_route.js';
@@ -49,6 +50,7 @@ app.use('/docs', swaggerUi.serve, swaggerUi.setup(openApiDocument));
 app.get('/docs.json', (_request, response) => response.json(openApiDocument));
 
 app.use(healthRoutes);
+app.use(imagesRoutes);
 app.use(authRoutes);
 app.use(collectionRoutes);
 app.use(ingestRoutes);

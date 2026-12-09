@@ -3,6 +3,7 @@ import { HumanMessage, type BaseMessage } from '@langchain/core/messages';
 
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
+import { noDashes } from '../agent/text_clean.js';
 import { agentRequestSchema } from '../schemas/api.js';
 import { getAgentGraph } from '../agent/graph.js';
 import { newUserTurnsSince, summarizeHistoryDelta } from '../agent/nodes/summarize_history.js';
@@ -66,14 +67,24 @@ export const agentRoute: RequestHandler = async (request, response) => {
 
     const stream = await graph.stream(
       { messages: [new HumanMessage(message)] },
-      { configurable: { thread_id: threadId }, streamMode: 'messages' },
+      { configurable: { thread_id: threadId }, streamMode: ['messages', 'custom'] },
     );
     let streamedResponse = '';
 
-    for await (const [chunk] of stream) {
+    for await (const [mode, data] of stream) {
+      if (mode === 'custom') {
+        const event = data as { type?: string; token?: string };
+        if (event.type === 'reasoning' && event.token) sendEvent(response, 'reasoning', { token: event.token });
+        continue;
+      }
+      const [chunk, metadata] = data;
       if (chunk.type !== 'ai') continue;
-      const token = contentText(chunk.content);
+      // The grounding node's replacement text is sent as one `replace` event below, not as a token.
+      if (metadata?.langgraph_node === 'grounding_check') continue;
+      const token = noDashes(contentText(chunk.content));
       if (!token) continue;
+      // A node that returns its finished message (the refiner) emits it again after the model streamed it.
+      if (streamedResponse && token.trim() === streamedResponse.trim()) continue;
       streamedResponse += token;
       sendEvent(response, 'token', { token });
     }
@@ -81,7 +92,18 @@ export const agentRoute: RequestHandler = async (request, response) => {
     const { values } = await graph.getState({ configurable: { thread_id: threadId } });
     const citations = values.citations as RetrievedChunk[];
 
-    const suggestions = (values.followups as string[] | undefined) ?? [];
+    const questions = (values.followups as string[] | undefined) ?? [];
+    const labels = (values.followupLabels as string[] | undefined) ?? [];
+    // Each suggestion shows a conversational label; clicking it sends the real question.
+    const suggestions = questions.map((question, i) => ({ text: labels[i] || question, query: question }));
+
+    // The stored answer is the truth: after a retry, a fallback or a grounding retraction it can differ from what was streamed.
+    const finalAnswer = [...((values.messages as BaseMessage[] | undefined) ?? [])].reverse().find(message => message.type === 'ai');
+    const finalText = finalAnswer ? noDashes(contentText(finalAnswer.content)) : '';
+    if (finalText.trim() && finalText.trim() !== streamedResponse.trim()) {
+      streamedResponse = finalText;
+      sendEvent(response, 'replace', { text: finalText });
+    }
 
     if (citations.length) sendEvent(response, 'sources', { citations });
     if (suggestions.length) sendEvent(response, 'suggestions', { suggestions });
