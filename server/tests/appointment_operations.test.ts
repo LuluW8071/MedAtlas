@@ -1,15 +1,10 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import test, { after } from 'node:test';
+import test from 'node:test';
 
-// Throwaway database so tests never touch real appointments; needs the local Mongo from docker compose.
-process.env.MONGODB_DB_NAME = `medatlas_test_${randomUUID().slice(0, 8)}`;
+import { useMongo } from './helper/mongo_lifecycle.js';
 
-after(async () => {
-  const { getDb, mongoClient } = await import('../src/service/clients/mongo_client.js');
-  await getDb().dropDatabase();
-  await mongoClient.close();
-});
+useMongo();
 
 async function rowsFor(email: string) {
   const { getDb } = await import('../src/service/clients/mongo_client.js');
