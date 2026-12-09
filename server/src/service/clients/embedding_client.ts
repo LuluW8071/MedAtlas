@@ -2,8 +2,8 @@
 import { env } from '../../config/env.js';
 import { searchableText } from './qdrant_client.js';
 
-/** -c 4096 / --parallel 8 = 512 tokens per slot; leave room for special tokens. */
-const MAX_INPUT_TOKENS = 500;
+/** Slot context (-c divided by --parallel) minus room for special tokens; default fits 1024-token slots. */
+const MAX_INPUT_TOKENS = env.embeddingMaxTokens;
 
 async function post<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(`${env.embeddingUrl}${path}`, {
@@ -35,17 +35,24 @@ async function fitContext(text: string): Promise<string> {
 }
 
 /** Embed texts through llama-server's OpenAI-compatible endpoint; vectors come back L2-normalized. */
-export async function embedBatch(contents: string[]): Promise<number[][]> {
-  const input = await Promise.all(contents.map(content => fitContext(searchableText(content))));
+export async function embedBatch(contents: string[], prefix = env.embeddingDocPrefix): Promise<number[][]> {
+  const input = await Promise.all(contents.map(content => fitContext(prefix + searchableText(content))));
   const { data } = await post<{ data: Array<{ index: number; embedding: number[] }> }>(
     '/v1/embeddings', { model: env.embeddingModel, input },
   );
   if (data.length !== contents.length) throw new Error('Embedding server returned a wrong vector count');
-  // shortcut: no Qwen3 query instruction prefix, add one if recall on short queries is weak.
-  return data.sort((a, b) => a.index - b.index).map(item => item.embedding);
+  return data.sort((a, b) => a.index - b.index).map(item => shrink(item.embedding));
+}
+
+/** Matryoshka embedders (EmbeddingGemma) stay valid when cut to a prefix: keep EMBEDDING_DIMENSIONS values and re-normalize for cosine. */
+function shrink(vector: number[]): number[] {
+  if (vector.length <= env.embeddingDimensions) return vector;
+  const cut = vector.slice(0, env.embeddingDimensions);
+  const norm = Math.hypot(...cut) || 1;
+  return cut.map(value => value / norm);
 }
 
 /** Embed a single search query and return its dense vector. */
 export async function embedQuery(query: string): Promise<number[]> {
-  return (await embedBatch([query]))[0];
+  return (await embedBatch([query], env.embeddingQueryPrefix))[0];
 }
