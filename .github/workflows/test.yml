@@ -59,7 +59,7 @@ jobs:
           key: bun-${{ hashFiles('bun.lock') }}
           restore-keys: bun-
       - run: bun install --frozen-lockfile
-      - run: bunx tsx --test tests/*.test.ts
+      - run: bun test ./tests
         working-directory: server
       - if: failure()
         run: docker ps -a && docker logs $(docker ps -aq --filter ancestor=mongo:8) 2>&1 | tail -40

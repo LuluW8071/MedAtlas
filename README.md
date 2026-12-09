@@ -63,15 +63,15 @@ Compose sets CPU and memory limits per service. If you already run mongod or lla
 
 ### Embedding server
 
-Compose runs the CPU image of llama.cpp. To run it by hand (GPU example):
+Compose runs one embedding service from `luldoubleu/ik-llama-server-mod:cpu`, loading the GGUF from `./models/embeddinggemma2-65k-en-ne-trim-Q4_K_M.gguf` (git-ignored; download it from `luluw/embeddinggemmatext2-65k-en-ne-trim-GGUF`). To run it by hand (GPU example):
 
 ```bash
-llama-server -hf luluw/Qwen3-MedEmbed-0.6B-Miriad-32k-en-trim-gguf:Q4_K_M \
-  -c 4096 --batch-size 768 --ubatch-size 768 -t 4 -ngl 999 \
-  --host 0.0.0.0 --port 8080 --embedding --pooling last --parallel 8 --flash-attn on
+llama-server -hf luluw/embeddinggemmatext2-65k-en-ne-trim-GGUF:Q4_K_M \
+  -c 4096 --batch-size 1024 --ubatch-size 1024 -t 4 -ngl 999 \
+  --host 0.0.0.0 --port 8080 --embedding --pooling mean --parallel 4 --flash-attn on
 ```
 
-`-c 4096` with `--parallel 8` gives 512 tokens per slot, which is the input limit the chunker and
+`-c 4096` with `--parallel 4` gives 1024 tokens per slot, which is the input limit the chunker and
 embedding client respect. After changing the embedding model or pooling, drop the Qdrant collection
 and re-ingest.
 
@@ -112,7 +112,7 @@ Users sign up and log in at `/auth`; `POST /agent/invoke` streams server-sent ev
 
 ```mermaid
 flowchart LR
-    U[POST /pinecone/ingest<br/>.md or .txt] --> CK[chunker<br/>470 tokens max, 50 overlap]
+    U[POST /pinecone/ingest<br/>.md or .txt] --> CK[chunker<br/>960 tokens max, 50 overlap]
     CK --> ID[deterministic chunk ids]
     ID --> SK{already in Qdrant?}
     SK -- yes --> SKIP[skip]
@@ -132,7 +132,7 @@ curl http://localhost:4000/pinecone/ingest/<jobId>                              
 
 Or run the script: `bunx tsx server/scripts/ingest_kb.ts`.
 
-- **Chunking** is in embedder tokens (470 max, 50 overlap), with a character-based estimate and an exact cap through llama-server `/tokenize`. Chunks keep metadata (heading path, block kind, token counts, table parts, overlap).
+- **Chunking** is in embedder tokens (960 max, 50 overlap), with a character-based estimate and an exact cap through llama-server `/tokenize`. Chunks keep metadata (heading path, block kind, token counts, table parts, overlap).
 - **Idempotent**: chunk ids come from content, so re-ingesting skips stored chunks and removes stale ones. Any chunker change changes ids and forces full re-embedding (local compute only).
 - **Quantization**: dense vectors use Qdrant TurboQuant 4-bit (pinned memory), which needs Qdrant 1.19+ (compose pins `v1.19.2`).
 - Job state is in memory and lost on restart.
@@ -145,8 +145,8 @@ bun run typecheck              # TypeScript, client and server
 bun run build                  # production builds (do not run while `next dev` is running)
 bun run start                  # run compiled API
 git diff --check               # no linter is configured
-cd server && bunx tsx --test tests/*.test.ts          # all tests
-cd server && bunx tsx --test tests/chunker.test.ts    # one file
+cd server && bun test ./tests                           # all tests
+cd server && bun test ./tests/chunker.test.ts           # one file
 ```
 
 Mongo-backed tests (`auth`, `appointment_operations`) use a throwaway `medatlas_test_*` database and

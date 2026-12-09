@@ -11,18 +11,20 @@ import type {
 
 /** Chunk-size knobs, in embedder tokens. */
 export interface ChunkOptions {
-  /** Hard budget per chunk, headings included; the embedder context is 512 tokens. */
+  /** Hard budget per chunk, headings included; the embedder slot is 1024 tokens. */
   maxChunkTokens: number;
   /** Trailing sentences carried from one chunk into the next when they share a section. */
   overlapTokens: number;
   length: (text: string) => number;
+  /** Merge two small neighbouring sections into one chunk (default true); false keeps one section per chunk. */
+  mergeSections?: boolean;
 }
 
-// shortcut: chars/3.8 estimates Qwen3 tokens (measured 4.5 chars/token on the corpus); ingest verifies the exact count with llama-server and truncates the rare overflow.
-export const estimateTokens = (text: string): number => Math.ceil(text.length / 3.8);
+// shortcut: chars/4.3 estimates EmbeddingGemma tokens (measured 4.5 chars/token on the corpus); ingest verifies the exact count with llama-server and truncates the rare overflow.
+export const estimateTokens = (text: string): number => Math.ceil(text.length / 4.3);
 
 export const DEFAULT_CHUNK_OPTIONS: ChunkOptions = {
-  maxChunkTokens: 470,
+  maxChunkTokens: 960,
   overlapTokens: 50,
   length: estimateTokens,
 };
@@ -459,7 +461,7 @@ function mergeDrafts(topicTitle: string, drafts: Draft[], options: ChunkOptions)
 
     if (current && !current.table && !draft.table) {
       const sameSection = current.parts.at(-1)!.heading === draft.parts[0].heading;
-      const bothSmall = length(render(topicTitle, current.parts)) <= max / 2
+      const bothSmall = options.mergeSections !== false && length(render(topicTitle, current.parts)) <= max / 2
         && length(render(topicTitle, draft.parts)) <= max / 2;
 
       if (sameSection || bothSmall) {

@@ -17,3 +17,6 @@ assets/
 graph.png
 data/
 CLAUDE.md
+
+# local GGUF models for the llama service
+models/

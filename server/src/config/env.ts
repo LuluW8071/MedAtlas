@@ -27,6 +27,11 @@ export const env = {
 
   embeddingUrl: optionalEnv('EMBEDDING_URL', 'http://127.0.0.1:8080')!,
   embeddingModel: optionalEnv('EMBEDDING_MODEL'),
+  /** Optional instruction prefixes for embedders that need them (EmbeddingGemma: 'title: none | text: ' and 'task: search result | query: '). */
+  /** Per-input token cap applied before embedding; keep below the llama-server slot context (-c divided by --parallel). */
+  embeddingMaxTokens: positiveIntegerEnv('EMBEDDING_MAX_TOKENS', 1000),
+  embeddingDocPrefix: optionalEnv('EMBEDDING_DOC_PREFIX', '')!,
+  embeddingQueryPrefix: optionalEnv('EMBEDDING_QUERY_PREFIX', '')!,
   ingestImagesDir: optionalEnv('INGEST_IMAGES_DIR', 'data/ingest_images')!,
   maxBatchUpsert: positiveIntegerEnv('MAX_BATCH_UPSERT', 96),
   embeddingDelayMs: positiveIntegerEnv('EMBEDDING_DELAY_MS', 15000),
