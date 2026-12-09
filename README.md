@@ -55,7 +55,7 @@ Environment files are local-only. Commit `.env.example`, never `.env`.
 | API health | `http://localhost:4000/health` |
 | Swagger UI / OpenAPI JSON | `http://localhost:4000/docs`, `/docs.json` |
 | Redis | `localhost:6380` |
-| Qdrant | `localhost:6333` |
+| Qdrant | `localhost:6335` |
 | MongoDB | `localhost:27017` |
 | llama-server (embeddings) | `localhost:8080` |
 
@@ -112,7 +112,7 @@ Users sign up and log in at `/auth`; `POST /agent/invoke` streams server-sent ev
 
 ```mermaid
 flowchart LR
-    U[POST /pinecone/ingest<br/>.md or .txt] --> CK[chunker<br/>480 tokens max, 50 overlap]
+    U[POST /pinecone/ingest<br/>.md or .txt] --> CK[chunker<br/>470 tokens max, 50 overlap]
     CK --> ID[deterministic chunk ids]
     ID --> SK{already in Qdrant?}
     SK -- yes --> SKIP[skip]
@@ -132,7 +132,7 @@ curl http://localhost:4000/pinecone/ingest/<jobId>                              
 
 Or run the script: `bunx tsx server/scripts/ingest_kb.ts`.
 
-- **Chunking** is in embedder tokens (480 max, 50 overlap), with a character-based estimate and an exact cap through llama-server `/tokenize`. Chunks keep metadata (heading path, block kind, token counts, table parts, overlap).
+- **Chunking** is in embedder tokens (470 max, 50 overlap), with a character-based estimate and an exact cap through llama-server `/tokenize`. Chunks keep metadata (heading path, block kind, token counts, table parts, overlap).
 - **Idempotent**: chunk ids come from content, so re-ingesting skips stored chunks and removes stale ones. Any chunker change changes ids and forces full re-embedding (local compute only).
 - **Quantization**: dense vectors use Qdrant TurboQuant 4-bit (pinned memory), which needs Qdrant 1.19+ (compose pins `v1.19.2`).
 - Job state is in memory and lost on restart.

@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import test, { after } from 'node:test';
+import test from 'node:test';
 
 import './helper/test_env.js';
 
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 
-import { mongoClient, getDb } from '../src/service/clients/mongo_client.js';
+import { useMongo } from './helper/mongo_lifecycle.js';
 import { closeRedisClient } from '../src/service/clients/redis_client.js';
 import { tailWithinBudget } from '../src/agent/nodes/truncate_history.js';
 import { qdrant, upsertChunks } from '../src/service/clients/qdrant_client.js';
@@ -15,10 +15,8 @@ import { bumpCorpusGeneration, getCachedAnswer, putCachedAnswer } from '../src/s
 import { listConversationIds, rememberConversation } from '../src/service/conversations.js';
 import { cacheLookupNode, fastCacheProbeNode } from '../src/agent/nodes/cache_nodes.js';
 
-after(async () => {
+useMongo(async () => {
   await qdrant.deleteCollection(process.env.QDRANT_COLLECTION!);
-  await getDb().dropDatabase();
-  await mongoClient.close();
   closeRedisClient();
 });
 
@@ -58,7 +56,7 @@ test('cache probe hits on first turn, misses on later turns, and corpus bump inv
   const later = { messages: [new HumanMessage('hi'), new AIMessage('hello'), new HumanMessage('what are asthma symptoms')] } as never;
   assert.equal((await fastCacheProbeNode(later) as { route: string }).route, '');
 
-  assert.equal((await cacheLookupNode({ query: 'What are asthma symptoms?' } as never) as { route?: string }).route, 'cache_hit');
+  assert.equal((await cacheLookupNode({ query: 'What are asthma symptoms?', messages: [new HumanMessage('What are asthma symptoms?')] } as never) as { route?: string }).route, 'cache_hit');
   await bumpCorpusGeneration();
   assert.equal(await getCachedAnswer('What are asthma symptoms?'), null);
 });

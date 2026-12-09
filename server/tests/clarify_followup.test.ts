@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { parseFollowups } from '../src/agent/nodes/followup_node.js';
+import { parseFollowups as parseItems } from '../src/agent/nodes/followup_node.js';
 import { passthroughAnswer } from '../src/agent/nodes/refiner_node.js';
+
+/** Questions only, for the plain-question cases. */
+const parseFollowups = (text: string, count: number, asked: string[] = []) => parseItems(text, count, asked).map(item => item.question);
 
 test('NONE and empty output give no followups', () => {
   assert.deepEqual(parseFollowups('NONE', 3), []);
@@ -17,6 +20,13 @@ test('strips bullets, numbering and quotes; drops case-insensitive duplicates', 
 
 test('drops questions already asked in history', () => {
   assert.deepEqual(parseFollowups('What is gout?\nHow is gout treated?', 3, ['what is gout?']), ['How is gout treated?']);
+});
+
+test('splits "label || question"; a bare line is its own label', () => {
+  assert.deepEqual(parseItems("Want to know how it's treated? || How is anemia treated?\nIs it curable?", 3), [
+    { label: "Want to know how it's treated?", question: 'How is anemia treated?' },
+    { label: 'Is it curable?', question: 'Is it curable?' },
+  ]);
 });
 
 test('caps at count', () => {

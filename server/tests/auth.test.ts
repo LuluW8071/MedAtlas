@@ -1,15 +1,9 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
-import test, { after } from 'node:test';
+import test from 'node:test';
 
-// Throwaway database; needs the local Mongo from docker compose.
-process.env.MONGODB_DB_NAME = `medatlas_test_${randomUUID().slice(0, 8)}`;
+import { useMongo } from './helper/mongo_lifecycle.js';
 
-after(async () => {
-  const { getDb, mongoClient } = await import('../src/service/clients/mongo_client.js');
-  await getDb().dropDatabase();
-  await mongoClient.close();
-});
+useMongo();
 
 function mockResponse() {
   const headers: Record<string, string> = {};
@@ -19,6 +13,7 @@ function mockResponse() {
     statusCode: 200,
     body: undefined as unknown,
     setHeader(name: string, value: string) { headers[name] = value; return this; },
+    append(name: string, value: string) { headers[name] = value; return this; },
     status(code: number) { this.statusCode = code; return this; },
     json(body: unknown) { this.body = body; return this; },
     end() { return this; },

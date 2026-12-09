@@ -1,26 +1,32 @@
 /** Validate uploads, generate embeddings, and persist chunks in Qdrant. */
 import { createHash, randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import type { RequestHandler } from 'express';
 import multer from 'multer';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { type KnowledgeBaseChunk } from '../models/chunk.js';
-import { processKnowledgeBase } from './chunker.js';
-import { deleteStaleTopicChunks, ensureCollection, existingIds, upsertChunks } from './clients/qdrant_client.js';
-import { embedBatch } from './clients/embedding_client.js';
+import { extractPdf, type PdfExtraction, type PdfSection } from './pdf_extract.js';
+import { DEFAULT_CHUNK_OPTIONS, processKnowledgeBase, splitOversizedChunk } from './chunker.js';
+import { deleteStaleTopicChunks, ensureCollection, existingIds, searchableText, upsertChunks } from './clients/qdrant_client.js';
+import { countTokens, embedBatch } from './clients/embedding_client.js';
 import { getRedisClient } from './clients/redis_client.js';
 import { bumpCorpusGeneration } from './answer_cache.js';
 import { invalidateTopicCache, topicsRedisKey } from './topic_match.js';
 
-const allowedExtensions = new Set(['.txt', '.md']);
+const allowedExtensions = new Set(['.txt', '.md', '.pdf']);
 
 const upload = multer({
   storage: multer.memoryStorage(),
-  limits: { fileSize: 20 * 1024 * 1024 },
+  limits: { fileSize: 200 * 1024 * 1024 },
 });
 
+export type ChunkEnricher = (chunk: KnowledgeBaseChunk) => Record<string, unknown>;
+
 /** Extract topic and subheading metadata from one chunk. */
-function getChunkMetadata(chunk: KnowledgeBaseChunk) {
+function getChunkMetadata(chunk: KnowledgeBaseChunk, enrich: ChunkEnricher) {
   const subheadings = chunk.sections.map(section =>
     section.replace(/\s+\(\d+\/\d+\)$/, '').toLowerCase(),
   );
@@ -31,6 +37,7 @@ function getChunkMetadata(chunk: KnowledgeBaseChunk) {
 
   return {
     ...chunk.metadata,
+    ...enrich(chunk),
     text: chunk.content,
     topic: chunk.topicTitle,
     subheadings,
@@ -90,28 +97,37 @@ export interface IngestProgress {
 export async function ingestChunks(
   chunks: KnowledgeBaseChunk[],
   onProgress: (progress: IngestProgress) => void = () => undefined,
+  enrich: ChunkEnricher = () => ({}),
 ): Promise<IngestProgress> {
   const batchSize = env.maxBatchUpsert;
   await ensureCollection();
 
   const progress: IngestProgress = { embedded: 0, skipped: 0 };
 
-  for (let start = 0; start < chunks.length; start += batchSize) {
+  // Embedding is the slow step: start the next batch's embedding while this batch upserts.
+  const prepare = async (start: number) => {
     const batch = chunks.slice(start, start + batchSize);
     const ids = batch.map(chunkId);
     const stored = await existingIds(ids);
     const pending = batch.map((chunk, i) => ({ chunk, id: ids[i] })).filter(({ id }) => !stored.has(id));
-    progress.skipped += batch.length - pending.length;
+    const vectors = pending.length ? await embedBatch(pending.map(({ chunk }) => chunk.content)) : [];
+    return { size: batch.length, pending, vectors };
+  };
+
+  let next: ReturnType<typeof prepare> | undefined = chunks.length ? prepare(0) : undefined;
+  for (let start = 0; next; start += batchSize) {
+    const { size, pending, vectors } = await next;
+    next = start + batchSize < chunks.length ? prepare(start + batchSize) : undefined;
+    next?.catch(() => undefined);
+    progress.skipped += size - pending.length;
 
     if (pending.length > 0) {
-      const vectors = await embedBatch(pending.map(({ chunk }) => chunk.content));
-
       logger.info({ collection: env.qdrantCollection, records: pending.length }, 'upserting embedded chunks');
 
       await upsertChunks(pending.map(({ chunk, id }, i) => ({
         id,
         vector: vectors[i],
-        payload: getChunkMetadata(chunk),
+        payload: getChunkMetadata(chunk, enrich),
       })));
       progress.embedded += pending.length;
     }
@@ -132,6 +148,9 @@ export async function ingestChunks(
 export interface IngestJob {
   jobId: string;
   status: 'running' | 'completed' | 'failed';
+  stage: 'extracting' | 'chunking' | 'embedding' | 'done';
+  pagesDone: number;
+  pagesTotal: number;
   total: number;
   embedded: number;
   skipped: number;
@@ -141,15 +160,21 @@ export interface IngestJob {
 // shortcut: job state is in-memory, so it is lost on restart; persist it if jobs must survive deploys.
 const ingestJobs = new Map<string, IngestJob>();
 
+function newJob(total: number, stage: IngestJob['stage']): IngestJob {
+  const job: IngestJob = { jobId: randomUUID(), status: 'running', stage, pagesDone: 0, pagesTotal: 0, total, embedded: 0, skipped: 0 };
+  ingestJobs.set(job.jobId, job);
+  return job;
+}
+
 /** Run ingestion in the background so a large upload doesn't hold the HTTP request open. */
 function startIngestJob(chunks: KnowledgeBaseChunk[]): IngestJob {
-  const job: IngestJob = { jobId: randomUUID(), status: 'running', total: chunks.length, embedded: 0, skipped: 0 };
-  ingestJobs.set(job.jobId, job);
+  const job = newJob(chunks.length, 'embedding');
 
   void ingestChunks(chunks, progress => Object.assign(job, progress))
     .then(() => storeTopics(chunks))
     .then(() => {
       job.status = 'completed';
+      job.stage = 'done';
       logger.info({ ...job }, 'ingest job completed');
     })
     .catch(error => {
@@ -157,6 +182,86 @@ function startIngestJob(chunks: KnowledgeBaseChunk[]): IngestJob {
       job.error = error instanceof Error ? error.message : 'Ingestion failed';
       logger.error({ err: error, jobId: job.jobId }, 'ingest job failed');
     });
+
+  return job;
+}
+
+const pageKey = (topic: string, heading: string) => `${topic}|${heading}`.toLowerCase().replace(/[^a-z0-9|]+/g, ' ');
+
+/** Add the source document and PDF page range to each chunk, looked up from the sections it was cut from. */
+function pageEnricher(sections: PdfSection[], document: string): ChunkEnricher {
+  const lookup = new Map<string, PdfSection>();
+  for (const section of sections) {
+    const key = pageKey(section.topic, section.heading);
+    if (!lookup.has(key)) lookup.set(key, section);
+  }
+
+  return chunk => {
+    const found = chunk.sections
+      .map(name => lookup.get(pageKey(chunk.topicTitle, name.replace(/\s+\(\d+\/\d+\)$/, ''))))
+      .filter((section): section is PdfSection => section !== undefined);
+    if (found.length === 0) return { document };
+    return {
+      document,
+      pageStart: Math.min(...found.map(section => section.pageStart)),
+      pageEnd: Math.max(...found.map(section => section.pageEnd)),
+    };
+  };
+}
+
+/** Hard cap: any chunk over the limit by the embedder's own tokenizer is split, never truncated. */
+async function fitChunks(chunks: KnowledgeBaseChunk[]): Promise<KnowledgeBaseChunk[]> {
+  const limit = DEFAULT_CHUNK_OPTIONS.maxChunkTokens;
+  const fitted: KnowledgeBaseChunk[][] = new Array(chunks.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    while (next < chunks.length) {
+      const i = next++;
+      const exact = await countTokens(searchableText(chunks[i].content));
+      fitted[i] = splitOversizedChunk(chunks[i], limit, exact);
+    }
+  }));
+  return fitted.flat().map((chunk, index) => ({ ...chunk, index: index + 1 }));
+}
+
+/** PDF ingestion: extract text and figures with MuPDF, chunk with the usual strategy, embed locally, index in Qdrant. */
+function startPdfIngestJob(buffer: Buffer, filename: string, startPage: number, maxPages: number | undefined): IngestJob {
+  const job = newJob(0, 'extracting');
+  const slug = filename.replace(/\.pdf$/i, '').replace(/[^A-Za-z0-9]+/g, '_');
+
+  void (async () => {
+    const imagesDir = resolve(env.ingestImagesDir, slug);
+    const cacheFile = resolve(imagesDir, `extraction-${createHash('sha1').update(buffer).digest('hex').slice(0, 12)}-${startPage}-${maxPages ?? 'all'}.json`);
+    let extraction: PdfExtraction;
+    if (existsSync(cacheFile)) {
+      extraction = JSON.parse(await readFile(cacheFile, 'utf8')) as PdfExtraction;
+      logger.info({ cacheFile }, 'reusing cached pdf extraction');
+    } else {
+      extraction = await extractPdf(buffer, {
+        start: startPage - 1,
+        count: maxPages,
+        imagesDir,
+        onProgress: (done, total) => Object.assign(job, { pagesDone: done, pagesTotal: total }),
+      });
+      await mkdir(imagesDir, { recursive: true });
+      await writeFile(cacheFile, JSON.stringify(extraction));
+    }
+    Object.assign(job, { pagesDone: extraction.pages, pagesTotal: extraction.pages, stage: 'chunking' });
+
+    const chunks = await fitChunks(processKnowledgeBase(extraction.markdown));
+    logger.info({ filename, pages: extraction.pages, images: extraction.images, chunks: chunks.length }, 'pdf chunked');
+    if (chunks.length === 0) throw new Error('PDF contains no extractable topics');
+
+    Object.assign(job, { total: chunks.length, stage: 'embedding' });
+    await ingestChunks(chunks, progress => Object.assign(job, progress), pageEnricher(extraction.sections, filename));
+    await storeTopics(chunks);
+    Object.assign(job, { status: 'completed', stage: 'done' });
+    logger.info({ ...job }, 'pdf ingest job completed');
+  })().catch(error => {
+    job.status = 'failed';
+    job.error = error instanceof Error ? error.message : 'Ingestion failed';
+    logger.error({ err: error, jobId: job.jobId }, 'pdf ingest job failed');
+  });
 
   return job;
 }
@@ -193,7 +298,19 @@ async function handleIngestRequest(
       .toLowerCase();
 
     if (!allowedExtensions.has(extension)) {
-      response.status(400).json({ error: 'Only .txt and .md files are supported' });
+      response.status(400).json({ error: 'Only .txt, .md and .pdf files are supported' });
+      return;
+    }
+
+    if (extension === '.pdf') {
+      if (!payload) {
+        response.status(400).json({ error: 'PDF ingestion requires payload=true' });
+        return;
+      }
+      const startPage = Math.max(Number(request.body?.startPage) || 1, 1);
+      const maxPages = Number(request.body?.maxPages) > 0 ? Math.trunc(Number(request.body.maxPages)) : undefined;
+      const job = startPdfIngestJob(request.file.buffer, request.file.originalname, startPage, maxPages);
+      response.status(202).json({ message: 'PDF ingestion started', chunks: 0, jobId: job.jobId });
       return;
     }
 

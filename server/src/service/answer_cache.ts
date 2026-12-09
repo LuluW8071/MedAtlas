@@ -10,7 +10,7 @@ import { getDb } from './clients/mongo_client.js';
 import { getRedisClient } from './clients/redis_client.js';
 
 /** Bump when prompts, chunking, or retrieval logic change enough to invalidate cached answers. */
-const LOGIC_VERSION = 1;
+const LOGIC_VERSION = 9; // 9: unusable-output guard
 
 interface CacheDoc {
   _id: string;
@@ -44,7 +44,7 @@ export async function bumpCorpusGeneration(): Promise<void> {
     const keys = await redis.keys('semcache:*'); // shortcut: KEYS blocks Redis, fine at this scale; use SCAN if the cache grows large
     if (keys.length) await redis.del(...keys);
   } catch (error) {
-    logger.warn({ err: error }, 'semantic cache purge failed');
+    logger.warn({ reason: error instanceof Error ? error.message : String(error) }, 'semantic cache purge failed');
   }
 }
 
@@ -100,7 +100,7 @@ export async function semanticLookup(query: string, generation: number, deps: Se
     const points = await deps.search(await deps.embed(query), generation);
     return points.map(point => acceptSemanticHit(point, threshold)).find(Boolean) ?? null;
   } catch (error) {
-    logger.warn({ err: error }, 'semantic cache lookup failed');
+    logger.warn({ reason: error instanceof Error ? error.message : String(error) }, 'semantic cache lookup failed');
     return null;
   }
 }
@@ -121,7 +121,7 @@ async function semanticStore(queries: string[], generation: number, answer: stri
       await redis.call('VADD', setKey(generation), 'FP32', vectorBlob(await embedQuery(query)), id);
     }));
   } catch (error) {
-    logger.warn({ err: error }, 'semantic cache store failed');
+    logger.warn({ reason: error instanceof Error ? error.message : String(error) }, 'semantic cache store failed');
   }
 }
 

@@ -8,9 +8,7 @@ import { embedQuery } from './clients/embedding_client.js';
 import { rerank } from './rerank.js';
 import { matchTopics } from './topic_match.js';
 
-const DEFAULT_TOP_K = 5;
-/** Candidates fetched from hybrid search and sent to the reranker; the final topK (default 5) is kept from them. */
-const MAX_TOP_K = 15;
+const DEFAULT_TOP_K = env.topK;
 
 /** One retrieved chunk, flattened from its Pinecone match and metadata. */
 export interface RetrievedChunk {
@@ -54,7 +52,7 @@ export async function hybridSearch(
   const filter = buildFilter(filters);
   const { points } = await qdrant.query(env.qdrantCollection, {
     prefetch: [
-      { query: vector, using: 'dense', limit, filter },
+      { query: vector, using: 'dense', limit, filter, params: { quantization: { rescore: true, oversampling: 2 } } },
       { query: bm25(query), using: 'bm25', limit, filter },
     ],
     query: { fusion: 'rrf' },
@@ -81,17 +79,17 @@ export async function retrieveChunks(
   topK: number = DEFAULT_TOP_K,
   filters: RetrievalFilters = {},
 ): Promise<RetrievedChunk[]> {
-  const limit = Math.min(Math.max(Math.trunc(topK), 1), MAX_TOP_K);
+  const limit = Math.min(Math.max(Math.trunc(topK), 1), env.retrieveTopK);
 
   logger.info({ query, topK: limit, ...filters }, 'retrieving knowledge-base chunks');
 
   const vector = await embedQuery(query);
   // Only a disease/treatment named by the user scopes the search; other questions stay unfiltered.
   const topicTerms = filters.topic || !filters.topicName ? undefined : await matchTopics(filters.topicName);
-  let candidates = await hybridSearch(vector, query, MAX_TOP_K, { ...filters, topicTerms });
+  let candidates = await hybridSearch(vector, query, env.retrieveTopK, { ...filters, topicTerms });
   // A wrong match must not hide the answer: retry unscoped when the scoped search finds nothing.
   if (!candidates.length && topicTerms?.length) {
-    candidates = await hybridSearch(vector, query, MAX_TOP_K, { ...filters, topicTerms: undefined });
+    candidates = await hybridSearch(vector, query, env.retrieveTopK, { ...filters, topicTerms: undefined });
   }
   const results = await rerank(query, candidates, limit);
 

@@ -8,10 +8,11 @@ import {
 } from 'node:crypto';
 import type { RequestHandler } from 'express';
 
+import { env } from '../config/env.js';
 import { authCredentialsSchema } from '../schemas/api.js';
 import { getDb } from './clients/mongo_client.js';
 
-interface UserDoc { _id: string; email: string; passwordHash: string; createdAt: number }
+interface UserDoc { _id: string; email: string; passwordHash?: string; googleId?: string; createdAt: number }
 interface SessionDoc { _id: string; userId: string; expiresAt: Date }
 
 const users = () => getDb().collection<UserDoc>('users');
@@ -20,7 +21,6 @@ const threadOwners = () => getDb().collection<{ _id: string; userId: string }>('
 
 let indexesReady: Promise<unknown> | undefined;
 
-/** Unique emails and self-expiring sessions; created once per process. */
 function ensureIndexes() {
   indexesReady ??= Promise.all([
     users().createIndex({ email: 1 }, { unique: true }),
@@ -36,7 +36,7 @@ const cookieSameSite = process.env.NODE_ENV === 'production' ? 'None' : 'Lax';
 const cookieSecure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
 
 function setSessionCookie(response: Parameters<RequestHandler>[1], token: string) {
-  response.setHeader('Set-Cookie', `${sessionCookie}=${token}; HttpOnly; Path=/; SameSite=${cookieSameSite}; Max-Age=${sessionLifetimeMs / 1000}${cookieSecure}`);
+  response.append('Set-Cookie', `${sessionCookie}=${token}; HttpOnly; Path=/; SameSite=${cookieSameSite}; Max-Age=${sessionLifetimeMs / 1000}${cookieSecure}`);
 }
 
 function clearSessionCookie(response: Parameters<RequestHandler>[1]) {
@@ -106,7 +106,7 @@ export const loginRoute: RequestHandler = async (request, response) => {
 
   try {
     const user = await users().findOne({ email: parsed.data.email });
-    if (!user || !(await passwordMatches(parsed.data.password, user.passwordHash))) {
+    if (!user?.passwordHash || !(await passwordMatches(parsed.data.password, user.passwordHash))) {
       response.status(401).json({ error: 'Invalid email or password' });
       return;
     }
@@ -163,3 +163,71 @@ export async function claimConversation(userId: string, threadId: string) {
   await threadOwners().updateOne({ _id: threadId }, { $setOnInsert: { userId } }, { upsert: true });
   return (await threadOwners().findOne({ _id: threadId }))?.userId === userId;
 }
+
+const oauthStateCookie = 'medatlas_oauth_state';
+
+function googleFailure(response: Parameters<RequestHandler>[1]) {
+  response.redirect(`${env.clientUrl}/auth?error=google`);
+}
+
+export const googleStartRoute: RequestHandler = (_request, response) => {
+  if (!env.googleClientId || !env.googleClientSecret || !env.googleRedirectUri) {
+    googleFailure(response);
+    return;
+  }
+  const state = randomBytes(24).toString('base64url');
+  response.setHeader('Set-Cookie', `${oauthStateCookie}=${state}; HttpOnly; Path=/; SameSite=Lax; Max-Age=600${cookieSecure}`);
+  const params = new URLSearchParams({
+    client_id: env.googleClientId,
+    redirect_uri: env.googleRedirectUri,
+    response_type: 'code',
+    scope: 'openid email',
+    state,
+    prompt: 'select_account',
+  });
+  response.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params}`);
+};
+
+export const googleCallbackRoute: RequestHandler = async (request, response) => {
+  const { code, state, error } = request.query;
+  const cookie = request.headers.cookie?.split(';').map(value => value.trim()).find(value => value.startsWith(`${oauthStateCookie}=`));
+  const expected = cookie?.slice(oauthStateCookie.length + 1);
+  response.append('Set-Cookie', `${oauthStateCookie}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${cookieSecure}`);
+  if (error || typeof code !== 'string' || typeof state !== 'string' || !expected || state !== expected) {
+    googleFailure(response);
+    return;
+  }
+
+  try {
+    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: env.googleClientId!,
+        client_secret: env.googleClientSecret!,
+        redirect_uri: env.googleRedirectUri!,
+        grant_type: 'authorization_code',
+      }),
+    });
+    const token = await tokenResponse.json() as { access_token?: string };
+    if (!tokenResponse.ok || !token.access_token) throw new Error('token exchange failed');
+
+    const profileResponse = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { Authorization: `Bearer ${token.access_token}` },
+    });
+    const profile = await profileResponse.json() as { sub?: string; email?: string; email_verified?: boolean };
+    if (!profileResponse.ok || !profile.email || !profile.email_verified) throw new Error('unverified email');
+
+    const email = profile.email.toLowerCase();
+    await ensureIndexes();
+    const existing = await users().findOne({ email });
+    const userId = existing?._id ?? randomUUID();
+    if (!existing) await users().insertOne({ _id: userId, email, googleId: profile.sub, createdAt: Date.now() });
+    else if (profile.sub && existing.googleId !== profile.sub) await users().updateOne({ _id: userId }, { $set: { googleId: profile.sub } });
+    await createSession(userId, response);
+    response.redirect(env.clientUrl);
+  } catch {
+    googleFailure(response);
+  }
+};

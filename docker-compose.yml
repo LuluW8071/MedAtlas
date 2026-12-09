@@ -27,7 +27,7 @@ services:
   qdrant:
     image: qdrant/qdrant:v1.19.2
     ports:
-      - "127.0.0.1:6333:6333"
+      - "127.0.0.1:6335:6333"
     volumes:
       - qdrant_data:/qdrant/storage
     deploy:
@@ -73,54 +73,54 @@ services:
           memory: 2G
     restart: unless-stopped
 
-  server:
-    build:
-      context: .
-      dockerfile: server/Dockerfile
-    ports:
-      - "127.0.0.1:4000:4000"
-    # dotenv reads the mounted file; values below win because dotenv never overrides existing env.
-    volumes:
-      - ./server/.env:/app/server/.env:ro
-    environment:
-      PORT: "4000"
-      CLIENT_URL: http://localhost:3000
-      MONGODB_URI: mongodb://mongo:27017
-      REDIS_URL: redis://redis:6379
-      QDRANT_URL: http://qdrant:6333
-      EMBEDDING_URL: http://llama:8080
-    depends_on:
-      mongo:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-      qdrant:
-        condition: service_started
-      llama:
-        condition: service_started
-    deploy:
-      resources:
-        limits:
-          cpus: "2"
-          memory: 1G
-    restart: unless-stopped
+  # server:
+  #   build:
+  #     context: .
+  #     dockerfile: server/Dockerfile
+  #   ports:
+  #     - "127.0.0.1:4000:4000"
+  #   # dotenv reads the mounted file; values below win because dotenv never overrides existing env.
+  #   volumes:
+  #     - ./server/.env:/app/server/.env:ro
+  #   environment:
+  #     PORT: "4000"
+  #     CLIENT_URL: http://localhost:3000
+  #     MONGODB_URI: mongodb://mongo:27017
+  #     REDIS_URL: redis://redis:6379
+  #     QDRANT_URL: http://qdrant:6333
+  #     EMBEDDING_URL: http://llama:8080
+  #   depends_on:
+  #     mongo:
+  #       condition: service_healthy
+  #     redis:
+  #       condition: service_healthy
+  #     qdrant:
+  #       condition: service_started
+  #     llama:
+  #       condition: service_started
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: "2"
+  #         memory: 1G
+  #   restart: unless-stopped
 
-  client:
-    build:
-      context: .
-      dockerfile: client/Dockerfile
-      args:
-        NEXT_PUBLIC_API_URL: http://localhost:4000
-    ports:
-      - "127.0.0.1:3000:3000"
-    depends_on:
-      - server
-    deploy:
-      resources:
-        limits:
-          cpus: "1"
-          memory: 768M
-    restart: unless-stopped
+  # client:
+  #   build:
+  #     context: .
+  #     dockerfile: client/Dockerfile
+  #     args:
+  #       NEXT_PUBLIC_API_URL: http://localhost:4000
+  #   ports:
+  #     - "127.0.0.1:3000:3000"
+  #   depends_on:
+  #     - server
+  #   deploy:
+  #     resources:
+  #       limits:
+  #         cpus: "1"
+  #         memory: 768M
+  #   restart: unless-stopped
 
 volumes:
   llama_cache:

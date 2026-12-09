@@ -1,7 +1,7 @@
 import type { RequestHandler } from 'express';
 
 import { getAgentGraph } from '../agent/graph.js';
-import { listConversationIds } from './conversations.js';
+import { deleteConversationRecord, listConversationIds } from './conversations.js';
 
 function messageText(content: unknown): string {
   if (typeof content === 'string') return content;
@@ -35,5 +35,22 @@ export const conversationsRoute: RequestHandler = async (request, response) => {
     response.json({ conversations });
   } catch {
     response.status(500).json({ error: 'Could not load conversations' });
+  }
+};
+
+export const deleteConversationRoute: RequestHandler = async (request, response) => {
+  const userId = response.locals.userId as string;
+  const threadId = String(request.params.threadId);
+
+  try {
+    if (!(await deleteConversationRecord(userId, threadId))) {
+      response.status(404).json({ error: 'Conversation not found' });
+      return;
+    }
+    const graph = await getAgentGraph();
+    if (typeof graph.checkpointer === 'object') await graph.checkpointer.deleteThread(threadId);
+    response.status(204).end();
+  } catch {
+    response.status(500).json({ error: 'Could not delete conversation' });
   }
 };

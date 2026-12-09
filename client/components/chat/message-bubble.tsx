@@ -1,31 +1,77 @@
 "use client";
 
-import { Check, Copy, ThumbsDown, ThumbsUp } from "lucide-react";
-import { useState } from "react";
-import type { Citation, Message } from "@/lib/types";
+import { Check, Copy, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
+import { useMemo, useState } from "react";
+import type { Citation, Message, Suggestion } from "@/lib/types";
 import { Markdown } from "./markdown";
+import { AssistantResponseSkeleton } from "./message/response-skeleton";
+import { SourcePills } from "./message/source-pills";
+import { ThinkingBlock } from "./message/thinking";
+import { cleanResponseText } from "./message/text-utils";
 
 const iconButton =
-  "rounded-full p-1 transition-all hover:bg-slate-100 hover:text-slate-700 active:scale-95 dark:hover:bg-zinc-800/60 dark:hover:text-slate-200";
+  "cursor-pointer rounded-full p-1 transition-all hover:bg-slate-100 hover:text-slate-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-zinc-800/60 dark:hover:text-slate-200";
 
 export function MessageBubble({
   message,
   isStreaming,
+  isBusy,
+  isLatest,
+  suggestion,
+  onEdit,
+  onRegenerate,
+  onFollowUp,
   onOpenSource,
 }: {
   message: Message;
   isStreaming: boolean;
+  isBusy: boolean;
+  isLatest: boolean;
+  suggestion?: Suggestion;
+  onEdit: (text: string) => void;
+  onRegenerate: () => void;
+  onFollowUp: (question: string) => void;
   onOpenSource: (citations: Citation[], index: number) => void;
 }) {
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<"like" | "dislike" | null>(null);
+  const isUser = message.role === "user";
+  const cleanText = useMemo(() => cleanResponseText(message.content), [message.content]);
+  const body = useMemo(() => <Markdown text={cleanText} streaming={isStreaming} />, [cleanText, isStreaming]);
 
-  if (message.role === "user") {
+  function copy() {
+    void navigator.clipboard.writeText(isUser ? message.content : cleanText);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }
+
+  const copyButton = (
+    <button type="button" className={iconButton} onClick={copy} title={isUser ? "Copy message" : "Copy response"} aria-label={isUser ? "Copy message" : "Copy response"}>
+      {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
+    </button>
+  );
+
+  if (isUser) {
     return (
-      <div className="flex flex-col items-end animate-slide-up">
-        <div className="max-w-[80%] whitespace-pre-wrap rounded-3xl bg-[#282a2c] px-5 py-2.5 text-[15px] leading-relaxed text-white">
+      <div className="animate-message-from-chatbar flex flex-col items-end">
+        <div className="max-w-[80%] whitespace-pre-wrap rounded-3xl bg-[#282a2c] px-5 py-2.5 text-base leading-relaxed text-white shadow-xs sm:text-[15px]">
           {message.content}
         </div>
+        <div className="flex items-center gap-2 pt-1 text-xs text-slate-400 dark:text-slate-500 sm:gap-3">
+          <button type="button" className={iconButton} onClick={() => onEdit(message.content)} disabled={isBusy} title="Edit message" aria-label="Edit message">
+            <Pencil className="h-4 w-4" />
+          </button>
+          {copyButton}
+        </div>
+      </div>
+    );
+  }
+
+  if (isStreaming && !message.content) {
+    return (
+      <div className="animate-slide-up space-y-2">
+        <ThinkingBlock message={message} isStreaming={isStreaming} />
+        <AssistantResponseSkeleton />
       </div>
     );
   }
@@ -34,55 +80,43 @@ export function MessageBubble({
   const toggle = (value: "like" | "dislike") => setFeedback((current) => (current === value ? null : value));
 
   return (
-    <div className="w-full max-w-[90%] space-y-3 animate-slide-up">
-      {!message.content ? (
-        <div role="status" aria-label="Assistant is thinking" className="flex items-center gap-2 text-sm text-slate-500 dark:text-zinc-400">
-          <span className="animate-pulse">Thinking...</span>
+    <div className="animate-slide-up w-full max-w-[90%] space-y-3">
+      {!isStreaming && citations.length > 0 && (
+        <p className="text-xs text-slate-500 dark:text-zinc-400">
+          {citations.length} {citations.length === 1 ? "source" : "sources"}
+        </p>
+      )}
+      <ThinkingBlock message={message} isStreaming={isStreaming} />
+      {body}
+      {!isStreaming && isLatest && suggestion && (
+        <div className="border-t border-slate-200 pt-2 dark:border-zinc-800">
+          <button
+            type="button"
+            onClick={() => onFollowUp(suggestion.query)}
+            disabled={isBusy}
+            aria-label="Ask follow-up question"
+            className="w-full cursor-pointer px-0.5 text-left text-sm leading-relaxed text-[#1d76bc] transition hover:text-[#2185d4] disabled:cursor-not-allowed disabled:opacity-50 dark:text-sky-300"
+          >
+            {suggestion.text}
+          </button>
         </div>
-      ) : (
-        <>
-          <Markdown text={message.content} />
-          {!isStreaming && (
-            <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-400 dark:text-slate-500 sm:gap-3">
-              <button type="button" className={`${iconButton} ${feedback === "like" ? "text-emerald-500" : ""}`} onClick={() => toggle("like")} aria-label="Like response" title="Good response">
-                <ThumbsUp className="h-4 w-4" fill={feedback === "like" ? "currentColor" : "none"} />
-              </button>
-              <button type="button" className={`${iconButton} ${feedback === "dislike" ? "text-rose-500" : ""}`} onClick={() => toggle("dislike")} aria-label="Dislike response" title="Bad response">
-                <ThumbsDown className="h-4 w-4" fill={feedback === "dislike" ? "currentColor" : "none"} />
-              </button>
-              <button
-                type="button"
-                className={iconButton}
-                title="Copy response"
-                aria-label="Copy response"
-                onClick={() => {
-                  void navigator.clipboard.writeText(message.content);
-                  setCopied(true);
-                  setTimeout(() => setCopied(false), 2000);
-                }}
-              >
-                {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
-              </button>
-              {citations.length > 0 && (
-                <div className="flex flex-wrap gap-1.5" aria-label="Retrieved sources">
-                  {citations.map((citation, index) => (
-                    <button
-                      key={citation.id}
-                      type="button"
-                      onClick={() => onOpenSource(citations, index)}
-                      title="Open retrieved source"
-                      className="flex max-w-56 items-center gap-1.5 rounded-full bg-[#e9f3fc] px-2.5 py-1 text-[#1d76bc] transition hover:bg-[#d9ebf9] dark:bg-[#1d76bc]/20 dark:text-sky-300"
-                    >
-                      <span className="font-semibold">{index + 1}</span>
-                      <span className="truncate">{citation.topic}</span>
-                      <small className="opacity-70">{citation.score.toFixed(3)}</small>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
+      )}
+      {!isStreaming && (
+        <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-400 dark:text-slate-500 sm:gap-3">
+          <button type="button" className={`${iconButton} ${feedback === "like" ? "text-emerald-500" : ""}`} onClick={() => toggle("like")} aria-label="Like response" title="Good response">
+            <ThumbsUp className="h-4 w-4" fill={feedback === "like" ? "currentColor" : "none"} />
+          </button>
+          <button type="button" className={`${iconButton} ${feedback === "dislike" ? "text-rose-500" : ""}`} onClick={() => toggle("dislike")} aria-label="Dislike response" title="Bad response">
+            <ThumbsDown className="h-4 w-4" fill={feedback === "dislike" ? "currentColor" : "none"} />
+          </button>
+          {isLatest && (
+            <button type="button" className={iconButton} onClick={onRegenerate} disabled={isBusy} title="Regenerate response" aria-label="Regenerate response">
+              <RotateCcw className="h-4 w-4" />
+            </button>
           )}
-        </>
+          {copyButton}
+          <SourcePills sources={citations} onOpen={(index) => onOpenSource(citations, index)} />
+        </div>
       )}
     </div>
   );
