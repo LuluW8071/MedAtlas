@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { ThemeToggle } from "@/components/theme-toggle";
 
@@ -15,6 +16,7 @@ export default function AuthPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
+    if (new URLSearchParams(window.location.search).has("error")) setError("Google sign-in failed. Try again.");
     fetch(`${apiUrl}/auth/me`, { credentials: "include" })
       .then((response) => {
         if (response.ok) router.replace("/");
@@ -74,6 +76,13 @@ export default function AuthPage() {
             {loading ? "Please wait…" : mode === "login" ? "Sign in" : "Create account"}
           </button>
         </form>
+        <div className="my-5 flex items-center gap-3 text-xs text-slate-400 dark:text-zinc-500">
+          <span className="h-px flex-1 bg-slate-200 dark:bg-zinc-800" />or<span className="h-px flex-1 bg-slate-200 dark:bg-zinc-800" />
+        </div>
+        <a className="flex w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold transition hover:bg-slate-50 active:scale-[0.98] dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800" href={`${apiUrl}/auth/google`}>
+          <Image src="/google.svg" alt="" width={18} height={18} />
+          Continue with Google
+        </a>
         <p className="mt-6 text-center text-sm text-slate-500 dark:text-zinc-400">
           {mode === "login" ? "New to MedAtlas?" : "Already have an account?"}{" "}
           <button className="font-medium text-[#1d76bc] hover:underline dark:text-sky-300" type="button" onClick={() => { setMode(mode === "login" ? "signup" : "login"); setError(""); }}>
