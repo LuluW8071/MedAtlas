@@ -11,6 +11,16 @@ export const AgentState = Annotation.Root({
     reducer: (_, update) => update,
     default: () => '',
   }),
+  /** Verdict of the grounding check on the last knowledge-base answer. */
+  grounding: Annotation<'' | 'supported' | 'not_supported' | 'unverified'>({
+    reducer: (_, update) => update,
+    default: () => '',
+  }),
+  /** Set when grounding withdrew the answer: the text that replaces what was streamed. */
+  retraction: Annotation<string>({
+    reducer: (_, update) => update,
+    default: () => '',
+  }),
   citations: Annotation<RetrievedChunk[]>({
     reducer: (_, update) => update,
     default: () => [],
@@ -31,6 +41,11 @@ export const AgentState = Annotation.Root({
   }),
   /** Suggested follow-up questions for the last answer (RAG path only). */
   followups: Annotation<string[]>({
+    reducer: (_, update) => update,
+    default: () => [],
+  }),
+  /** Conversational labels shown in the UI, aligned with followups (the real questions clicks send). */
+  followupLabels: Annotation<string[]>({
     reducer: (_, update) => update,
     default: () => [],
   }),

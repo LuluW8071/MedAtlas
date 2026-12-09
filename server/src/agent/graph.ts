@@ -3,7 +3,6 @@ import { writeFile } from 'node:fs/promises';
 import { END, START, StateGraph } from '@langchain/langgraph';
 import { MongoDBSaver } from '@langchain/langgraph-checkpoint-mongodb';
 
-import { agentConfig } from '../config/agent_config.js';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { AgentState } from './state.js';
@@ -11,6 +10,7 @@ import { bookingNode } from './nodes/booking_node.js';
 import { refinerNode } from './nodes/refiner_node.js';
 import { cacheLookupNode, fastCacheProbeNode, routeAfterCache } from './nodes/cache_nodes.js';
 import { clarifyNode } from './nodes/clarify_node.js';
+import { groundingNode, routeAfterGrounding } from './nodes/grounding_node.js';
 import { followupNode } from './nodes/followup_node.js';
 import { chitchatNode } from './nodes/chitchat_node.js';
 import { retrieveNode } from './nodes/retrieve_node.js';
@@ -29,20 +29,22 @@ function buildGraph() {
     .addNode('clarify', clarifyNode)
     .addNode('booking', bookingNode)
     .addNode('response_refiner', refinerNode)
+    .addNode('grounding_check', groundingNode)
     .addNode('followup', followupNode)
     .addEdge(START, 'fast_cache_probe')
-    .addConditionalEdges('fast_cache_probe', routeAfterProbe, { hit: END, truncate_history: 'truncate_history', router: 'router' })
+    .addConditionalEdges('fast_cache_probe', routeAfterProbe, { hit: 'followup', truncate_history: 'truncate_history', router: 'router' })
     .addEdge('truncate_history', 'router')
     .addConditionalEdges('router', state => routeAfterRouter(state), ['chitchat', 'cache_lookup', 'booking', 'clarify'])
     .addEdge('clarify', END)
     .addEdge('chitchat', END)
     .addConditionalEdges('cache_lookup', state => routeAfterCache(state, 'retrieve'), {
-      hit: END,
+      hit: 'followup',
       retrieve: 'retrieve',
     })
     .addEdge('retrieve', 'response_refiner')
     .addEdge('booking', END)
-    .addConditionalEdges('response_refiner', () => (agentConfig.followup.enabled ? 'followup' : END), ['followup', END])
+    .addEdge('response_refiner', 'grounding_check')
+    .addConditionalEdges('grounding_check', routeAfterGrounding, ['followup', END])
     .addEdge('followup', END)
     .compile({ checkpointer: new MongoDBSaver({ client: mongoClient, dbName: env.mongoDbName }) });
 
