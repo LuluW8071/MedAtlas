@@ -1,7 +1,7 @@
 "use client";
 
 import { Moon, Sun } from "lucide-react";
-import { useTheme } from "next-themes";
+import { useTheme } from "@/components/theme-provider";
 import { flushSync } from "react-dom";
 
 export function ThemeToggle() {
@@ -22,7 +22,7 @@ export function ThemeToggle() {
 			Math.max(x, window.innerWidth - x),
 			Math.max(y, window.innerHeight - y),
 		);
-		// flushSync so next-themes has switched the class before the "after" snapshot is taken.
+		// flushSync so the provider has switched the class before the "after" snapshot is taken.
 		const transition = document.startViewTransition(() =>
 			flushSync(() => setTheme(next)),
 		);

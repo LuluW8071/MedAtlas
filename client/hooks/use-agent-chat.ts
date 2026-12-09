@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useState } from "react";
-import { apiUrl, type Citation, type Conversation, type Message } from "@/lib/types";
+import { useCallback, useRef, useState } from "react";
+import { apiUrl, type Citation, type Conversation, type Message, type Suggestion } from "@/lib/types";
 
 export function makeId() {
   return typeof crypto !== "undefined" && crypto.randomUUID
@@ -12,8 +12,10 @@ export function makeId() {
 async function readAgentStream(
   response: Response,
   onToken: (token: string) => void,
+  onReasoning: (token: string) => void,
   onCitations: (citations: Citation[]) => void,
-  onSuggestions: (suggestions: string[]) => void,
+  onSuggestions: (suggestions: Suggestion[]) => void,
+  onReplace: (text: string) => void,
 ): Promise<void> {
   if (!response.body) throw new Error("Agent returned no response stream.");
 
@@ -36,14 +38,17 @@ async function readAgentStream(
       const payload = JSON.parse(dataLine) as {
         token?: string;
         response?: string;
+        text?: string;
         error?: string;
         citations?: Citation[];
-        suggestions?: string[];
+        suggestions?: Suggestion[];
       };
+      if (eventType === "reasoning" && payload.token) onReasoning(payload.token);
       if (eventType === "token" && payload.token) {
         receivedToken = true;
         onToken(payload.token);
       }
+      if (eventType === "replace" && payload.text) onReplace(payload.text);
       if (eventType === "error") throw new Error(payload.error ?? "Agent could not answer.");
       if ((eventType === "sources" || eventType === "done") && payload.citations) {
         onCitations(payload.citations);
@@ -65,9 +70,11 @@ export function useAgentChat() {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [suggestions, setSuggestions] = useState<string[]>([]);
+  const [suggestions, setSuggestions] = useState<Suggestion[]>([]);
   const [threadId, setThreadId] = useState(makeId);
   const [conversations, setConversations] = useState<Conversation[]>([]);
+  const [conversationsLoaded, setConversationsLoaded] = useState(false);
+  const controller = useRef<AbortController | null>(null);
 
   const refreshConversations = useCallback(async () => {
     try {
@@ -77,6 +84,8 @@ export function useAgentChat() {
       setConversations(data.conversations ?? []);
     } catch (requestError) {
       setError(requestError instanceof Error ? requestError.message : "Could not load conversations.");
+    } finally {
+      setConversationsLoaded(true);
     }
   }, []);
 
@@ -88,13 +97,15 @@ export function useAgentChat() {
     setError("");
     setSuggestions([]);
     setLoading(true);
+    const abort = new AbortController();
+    controller.current = abort;
     const assistantId = makeId();
     const patch = (change: (item: Message) => Message) =>
       setMessages((current) => current.map((item) => (item.id === assistantId ? change(item) : item)));
     setMessages((current) => [
       ...current,
       { id: makeId(), role: "user", content: message },
-      { id: assistantId, role: "assistant", content: "" },
+      { id: assistantId, role: "assistant", content: "", thinkingStartedAt: Date.now() },
     ]);
 
     try {
@@ -103,6 +114,7 @@ export function useAgentChat() {
         credentials: "include",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ message, threadId }),
+        signal: abort.signal,
       });
       if (!response.ok) {
         const data = (await response.json()) as { error?: string };
@@ -110,16 +122,54 @@ export function useAgentChat() {
       }
       await readAgentStream(
         response,
-        (token) => patch((item) => ({ ...item, content: item.content + token })),
+        (token) =>
+          patch((item) => ({
+            ...item,
+            content: item.content + token,
+            thinkingMs: item.thinkingMs ?? (item.thinkingStartedAt ? Date.now() - item.thinkingStartedAt : 0),
+          })),
+        (token) => patch((item) => ({ ...item, reasoning: (item.reasoning ?? "") + token })),
         (citations) => patch((item) => ({ ...item, citations })),
         setSuggestions,
+        // Grounding withdrew the streamed answer: show the retraction and drop its sources.
+        (text) => patch((item) => ({ ...item, content: text, citations: [] })),
       );
       void refreshConversations();
     } catch (requestError) {
+      if (abort.signal.aborted) {
+        setMessages((current) => current.filter((item) => !(item.id === assistantId && !item.content)));
+        return;
+      }
       setError(requestError instanceof Error ? requestError.message : "Connection failed.");
     } finally {
+      if (controller.current === abort) controller.current = null;
       setLoading(false);
     }
+  }
+
+  function stop() {
+    controller.current?.abort();
+    void refreshConversations();
+  }
+
+  function editMessage(text: string) {
+    setInput(text);
+  }
+
+  function regenerate() {
+    if (loading) return;
+    const lastUser = [...messages].reverse().find((item) => item.role === "user");
+    if (!lastUser) return;
+    const lastUserIndex = messages.lastIndexOf(lastUser);
+    setMessages(messages.slice(0, lastUserIndex));
+    void send(lastUser.content);
+  }
+
+  async function removeConversation(id: string) {
+    const response = await fetch(`${apiUrl}/conversations/${id}`, { method: "DELETE", credentials: "include" });
+    if (!response.ok) throw new Error("Could not delete chat. Please try again.");
+    setConversations((current) => current.filter((item) => item.threadId !== id));
+    if (id === threadId) newChat();
   }
 
   function newChat() {
@@ -139,6 +189,7 @@ export function useAgentChat() {
 
   return {
     messages, input, setInput, loading, error, suggestions, threadId,
-    conversations, refreshConversations, send, newChat, openConversation,
+    conversations, conversationsLoaded, refreshConversations, send, stop, editMessage, regenerate,
+    removeConversation, newChat, openConversation,
   };
 }

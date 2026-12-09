@@ -2,6 +2,7 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+
 body {
 	background: #f8fafc;
 	color: #0f172a;
@@ -39,9 +40,25 @@ body {
 .prose-markdown hr { @apply my-4 border-slate-200 dark:border-zinc-800; }
 .prose-markdown a { @apply text-[#1d76bc] dark:text-sky-300 underline underline-offset-2 hover:opacity-80 font-medium; }
 
+/* Streamed words fade in as they arrive (see fade-words-plugin.ts). */
+@keyframes streamWordIn { from { opacity: 0.45; } to { opacity: 1; } }
+.stream-word { animation: streamWordIn 0.2s ease-out both; }
+
+@keyframes messageFromChatbar {
+	0% { opacity: 0; transform: translateY(48px) scale(0.92); }
+	60% { opacity: 0.9; transform: translateY(-3px) scale(1.01); }
+	100% { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-message-from-chatbar { animation: messageFromChatbar 0.4s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+@keyframes modalBackdropIn { from { opacity: 0; } to { opacity: 1; } }
+@keyframes modalContentIn { from { opacity: 0; transform: scale(0.92) translateY(16px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+.animate-modal-backdrop-in { animation: modalBackdropIn 0.25s ease-out forwards; }
+.animate-modal-content-in { animation: modalContentIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
 /* Theme toggle ripple is driven from theme-toggle.tsx, so the default cross-fade must not run. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 
 @media (prefers-reduced-motion: reduce) {
-	*, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+	*, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
