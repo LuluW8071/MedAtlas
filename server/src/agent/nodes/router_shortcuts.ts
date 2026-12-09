@@ -33,10 +33,21 @@ export function hasPendingClarification(messages: BaseMessage[]): boolean {
   return previous?.type === 'ai' && previous.additional_kwargs?.clarification === true;
 }
 
+const APPOINTMENT_WORDS = /\b(appointments?|bookings?|booked|reschedul\w*)\b/i;
+const CHANGE_WORDS = /\b(change|move|shift|reschedul\w*|cancel|postpone|today|tonight|tomorrow|tmrw|tmr|day after|next (?:week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|monday|tuesday|wednesday|thursday|friday|saturday|sunday|same (?:time|day)|earlier|later|morning|afternoon|evening|\d{1,2}(?::\d{2})?\s*(?:am|pm)|\d{1,2}:\d{2}|\d{4}-\d{2}-\d{2})\b/i;
+
+/** True when the assistant's last turn was about an appointment and the reply changes a date or time or cancels. */
+export function isAppointmentFollowUp(messages: BaseMessage[], text: string): boolean {
+  const lastHuman = messages.map(message => message.type).lastIndexOf('human');
+  const previous = messages[lastHuman - 1];
+  return previous?.type === 'ai' && APPOINTMENT_WORDS.test(messageText(previous)) && CHANGE_WORDS.test(text);
+}
+
 /** Router shortcuts: skip the router LLM for a follow-up click or whole-message small talk. */
-export function routerShortcut(state: AgentState): { route: 'knowledge_base' | 'chitchat'; query: string } | null {
+export function routerShortcut(state: AgentState): { route: 'knowledge_base' | 'chitchat' | 'appointment'; query: string } | null {
   const text = messageText(state.messages.filter(message => message.type === 'human').at(-1)!).trim();
   if (hasPendingClarification(state.messages)) return null;
   if (state.followups.includes(text)) return { route: 'knowledge_base', query: text };
+  if (isAppointmentFollowUp(state.messages, text)) return { route: 'appointment', query: text };
   return isObviousChitchat(text) ? { route: 'chitchat', query: text } : null;
 }

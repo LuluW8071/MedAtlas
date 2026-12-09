@@ -55,3 +55,11 @@ test('summary folds only user turns after the watermark', () => {
   assert.deepEqual(newUserTurnsSince(messages, '').map(t => t.text), ['q1', 'q2', 'q3']);
   assert.deepEqual(newUserTurnsSince(messages, 'h1').map(t => t.text), ['q3']);
 });
+
+test('a date or time change after an appointment turn routes to appointment', () => {
+  const booked = new AIMessage('Your appointment is booked for 2026-12-09 at 14:00.');
+  const text = 'ok can you change to day after tmrw same time pls';
+  assert.equal(routerShortcut(state([booked, new HumanMessage(text)]))?.route, 'appointment');
+  assert.equal(routerShortcut(state([new AIMessage('Anemia is low red cells.'), new HumanMessage(text)])), null);
+  assert.equal(routerShortcut(state([booked, new HumanMessage('what causes anemia?')])), null);
+});
