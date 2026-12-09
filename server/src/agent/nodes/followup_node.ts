@@ -7,19 +7,23 @@ import type { AgentState } from '../state.js';
 
 const norm = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
 
-/** Defensively turn model output into a deduped, capped list of questions. */
-export function parseFollowups(text: string, count: number, askedBefore: string[] = []): string[] {
+export interface Followup { label: string; question: string }
+
+const clean = (text: string) => text.trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
+
+/** Defensively turn model output ("label || question" per line) into a deduped, capped list. A line with no `||` uses the question as its own label. */
+export function parseFollowups(text: string, count: number, askedBefore: string[] = []): Followup[] {
   const seen = new Set(askedBefore.map(norm));
-  const out: string[] = [];
+  const out: Followup[] = [];
   for (const line of text.split('\n')) {
-    const item = line
-      .replace(/^\s*(?:[-*•]+|\d+[.)]|\(\d+\))\s*/, '')
-      .trim()
-      .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
-      .trim();
-    if (!item || /^none\.?$/i.test(item) || seen.has(norm(item))) continue;
-    seen.add(norm(item));
-    out.push(item);
+    const item = line.replace(/^\s*(?:[-*•]+|\d+[.)]|\(\d+\))\s*/, '').trim();
+    if (!item || /^none\.?$/i.test(item)) continue;
+    const [first, ...rest] = item.split('||');
+    const question = clean(rest.length ? rest.join('||') : first);
+    const label = clean(first) || question;
+    if (!question || seen.has(norm(question))) continue;
+    seen.add(norm(question));
+    out.push({ label, question });
     if (out.length >= count) break;
   }
   return out;
@@ -27,7 +31,7 @@ export function parseFollowups(text: string, count: number, askedBefore: string[
 
 export async function followupNode(state: AgentState) {
   const { citations } = state;
-  if (!citations.length) return { followups: [] };
+  if (!agentConfig.followup.enabled || !citations.length) return { followups: [], followupLabels: [] };
 
   try {
     const prompt = renderPrompt(await loadPrompt('followup_node.md'), {
@@ -41,9 +45,10 @@ export async function followupNode(state: AgentState) {
       tags: ['langsmith:nostream'],
     });
     const asked = state.messages.filter(m => m.type === 'human').map(messageText);
-    return { followups: parseFollowups(messageText(response), agentConfig.followup.count, asked) };
+    const items = parseFollowups(messageText(response), agentConfig.followup.count, asked);
+    return { followups: items.map(item => item.question), followupLabels: items.map(item => item.label) };
   } catch (error) {
     logger.warn({ err: error }, 'followup generation failed');
-    return { followups: [] };
+    return { followups: [], followupLabels: [] };
   }
 }
