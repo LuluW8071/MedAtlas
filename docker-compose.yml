@@ -56,16 +56,38 @@ services:
     restart: unless-stopped
 
   llama:
-    image: ghcr.io/ggml-org/llama.cpp:server
-    command: >
-      -hf luluw/embeddinggemmatext2-65k-en-ne-trim-GGUF:Q4_K_M
-      -c 4096 --batch-size 1024 --ubatch-size 1024 -t 4
-      --host 0.0.0.0 --port 8080 --embedding
-      --pooling mean --parallel 4 --flash-attn on
+    image: luldoubleu/ik-llama-server-mod:cpu
+    platform: linux/amd64
+    environment:
+      EMBEDDINGS_THREADS: "${EMBEDDINGS_THREADS:-4}"
+      EMBEDDINGS_PARALLEL: "${EMBEDDINGS_PARALLEL:-4}"
+      # 1024 tokens per slot (ctx / parallel): chunks are up to 960 tokens plus the prefix.
+      CTX_SIZE: "${EMBEDDINGS_CTX_SIZE:-4096}"
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
-      - llama_cache:/root/.cache
+      - ./models:/models:ro
+    entrypoint: ["sh", "-c"]
+    command:
+      - >
+        exec /app/llama-server
+        -m /models/embeddinggemma2-65k-en-ne-trim-Q4_K_M.gguf
+        -c $$CTX_SIZE
+        -b 1024
+        -ub 1024
+        -t $$EMBEDDINGS_THREADS
+        -ngl 0
+        --host 0.0.0.0
+        --port 8080
+        --embedding
+        --parallel $$EMBEDDINGS_PARALLEL
+        --pooling mean
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
     deploy:
       resources:
         limits:
@@ -123,7 +145,6 @@ services:
   #   restart: unless-stopped
 
 volumes:
-  llama_cache:
   redis_data:
   mongo_data:
   qdrant_data:

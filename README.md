@@ -63,7 +63,7 @@ Compose sets CPU and memory limits per service. If you already run mongod or lla
 
 ### Embedding server
 
-Compose runs the CPU image of llama.cpp. To run it by hand (GPU example):
+Compose runs one embedding service from `luldoubleu/ik-llama-server-mod:cpu`, loading the GGUF from `./models/embeddinggemma2-65k-en-ne-trim-Q4_K_M.gguf` (git-ignored; download it from `luluw/embeddinggemmatext2-65k-en-ne-trim-GGUF`). To run it by hand (GPU example):
 
 ```bash
 llama-server -hf luluw/embeddinggemmatext2-65k-en-ne-trim-GGUF:Q4_K_M \
