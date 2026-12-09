@@ -16,8 +16,7 @@
 - Run client and server: `bun run dev`
 - Verify all TypeScript and builds: `bun run typecheck && bun run build`
 - Server-only checks: `bun run --cwd server typecheck` and `bun run --cwd server build`
-- Tests: from `server/`, `bunx tsx --test tests/*.test.ts` (all) or `bunx tsx --test tests/chunker.test.ts` (one file).
-- `server` package `npm test` is stale and targets missing `src/service/chunker.test.ts`; do not use it.
+- Tests: from `server/`, `bun test ./tests` (all) or `bun test ./tests/chunker.test.ts` (one file). Use `./tests`: plain `tests/` also matches stale compiled copies in `dist/tests`. `bunx tsx --test` fails without a real Node install because the tests import `node:test` hooks that bun's shim only supports under `bun test`.
 - No lint configuration exists; use `git diff --check` alongside typecheck/build.
 
 ## Runtime

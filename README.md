@@ -145,8 +145,8 @@ bun run typecheck              # TypeScript, client and server
 bun run build                  # production builds (do not run while `next dev` is running)
 bun run start                  # run compiled API
 git diff --check               # no linter is configured
-cd server && bunx tsx --test tests/*.test.ts          # all tests
-cd server && bunx tsx --test tests/chunker.test.ts    # one file
+cd server && bun test ./tests                           # all tests
+cd server && bun test ./tests/chunker.test.ts           # one file
 ```
 
 Mongo-backed tests (`auth`, `appointment_operations`) use a throwaway `medatlas_test_*` database and
