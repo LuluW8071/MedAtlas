@@ -14,13 +14,28 @@ export interface ChunkPayload {
   [key: string]: unknown;
 }
 
+const IMAGE_LINK = /!\[[^\]]*\]\([^)]*\)/g;
+
+/** Image links are storage refs, not content: keep them out of embeddings and BM25. */
+export const searchableText = (text: string): string => text.replace(IMAGE_LINK, ' ').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim();
+
 /** Sparse vectors are inferred by Qdrant itself from the chunk text. */
-export const bm25 = (text: string) => ({ text, model: 'qdrant/bm25' });
+export const bm25 = (text: string) => ({ text: searchableText(text), model: 'qdrant/bm25' });
 
 export const TURBO_QUANTIZATION = { turbo: { bits: 'bits4', memory: 'pinned' } } as const;
 
-/** Create the collection if missing and make sure filterable payload fields are indexed. */
-export async function ensureCollection(): Promise<void> {
+let ensured: Promise<void> | undefined;
+
+/** Forget the cached ensure after the collection is deleted. */
+export const resetEnsuredCollection = (): void => { ensured = undefined; };
+
+/** Create the collection if missing and make sure filterable payload fields are indexed; checked once per process. */
+export function ensureCollection(): Promise<void> {
+  ensured ??= createCollectionIfMissing().catch(error => { ensured = undefined; throw error; });
+  return ensured;
+}
+
+async function createCollectionIfMissing(): Promise<void> {
   const { exists } = await qdrant.collectionExists(env.qdrantCollection);
 
   if (!exists) {

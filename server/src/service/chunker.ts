@@ -22,7 +22,7 @@ export interface ChunkOptions {
 export const estimateTokens = (text: string): number => Math.ceil(text.length / 3.8);
 
 export const DEFAULT_CHUNK_OPTIONS: ChunkOptions = {
-  maxChunkTokens: 480,
+  maxChunkTokens: 470,
   overlapTokens: 50,
   length: estimateTokens,
 };
@@ -548,4 +548,28 @@ export function processKnowledgeBase(
   return parseKnowledgeBase(markdown)
     .flatMap(topic => chunkTopic(topic, resolved))
     .map((chunk, index) => ({ ...chunk, index: index + 1 }));
+}
+
+/** Split a chunk whose exact embedder token count exceeds `limit`; `exact` is its real count, used to scale the estimate. */
+export function splitOversizedChunk(chunk: KnowledgeBaseChunk, limit: number, exact: number): KnowledgeBaseChunk[] {
+  if (exact <= limit) return [chunk];
+  const ratio = exact / Math.max(1, estimateTokens(chunk.content));
+  const length = (text: string) => Math.ceil(estimateTokens(text) * ratio);
+  const title = `# ${chunk.topicTitle}`;
+  const body = chunk.content.startsWith(`${title}\n`) ? chunk.content.slice(title.length + 1) : chunk.content;
+
+  let heading = body.match(/^## .*$/m)?.[0] ?? '';
+  const pieces = splitText(body, limit - length(`${title}\n${heading}\n\n`) - 4, length);
+  return pieces.map((raw, i) => {
+    const piece = raw.startsWith('## ') || !heading ? raw : `${heading}\n\n${raw}`;
+    heading = [...piece.matchAll(/^## .*$/gm)].pop()?.[0] ?? heading;
+    const content = `${title}\n${piece}`;
+    return {
+      ...chunk,
+      content,
+      wordCount: wordCount(content),
+      hasOverlap: chunk.hasOverlap && i === 0,
+      metadata: { ...chunk.metadata, char_count: content.length, token_count: length(content), split_part: i + 1, split_total: pieces.length },
+    };
+  });
 }

@@ -2,7 +2,7 @@ import type { RequestHandler } from 'express';
 import { logger } from '../config/logger.js';
 import { namespaceParamsSchema } from '../schemas/api.js';
 import { bumpCorpusGeneration } from './answer_cache.js';
-import { qdrant } from './clients/qdrant_client.js';
+import { qdrant, resetEnsuredCollection } from './clients/qdrant_client.js';
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Qdrant request failed';
@@ -38,6 +38,7 @@ export async function deletePineconeNamespace(namespace: string | string[]): Pro
   }
 
   await qdrant.deleteCollection(parsedParams.data.namespace);
+  resetEnsuredCollection();
   await bumpCorpusGeneration();
 }
 

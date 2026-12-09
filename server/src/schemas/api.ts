@@ -61,6 +61,9 @@ export const ingestResponseSchema = z.object({
 export const ingestJobSchema = z.object({
   jobId: z.string(),
   status: z.enum(['running', 'completed', 'failed']),
+  stage: z.enum(['extracting', 'chunking', 'embedding', 'done']),
+  pagesDone: z.number().int().nonnegative(),
+  pagesTotal: z.number().int().nonnegative(),
   total: z.number().int().nonnegative(),
   embedded: z.number().int().nonnegative(),
   skipped: z.number().int().nonnegative(),
