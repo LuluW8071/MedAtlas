@@ -26,7 +26,7 @@ const upload = multer({
 export type ChunkEnricher = (chunk: KnowledgeBaseChunk) => Record<string, unknown>;
 
 /** Extract topic and subheading metadata from one chunk. */
-function getChunkMetadata(chunk: KnowledgeBaseChunk, enrich: ChunkEnricher) {
+export function getChunkMetadata(chunk: KnowledgeBaseChunk, enrich: ChunkEnricher) {
   const subheadings = chunk.sections.map(section =>
     section.replace(/\s+\(\d+\/\d+\)$/, '').toLowerCase(),
   );
