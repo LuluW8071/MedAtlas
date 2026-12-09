@@ -58,10 +58,10 @@ services:
   llama:
     image: ghcr.io/ggml-org/llama.cpp:server
     command: >
-      -hf luluw/Qwen3-MedEmbed-0.6B-Miriad-32k-en-trim-gguf:Q4_K_M
-      -c 2048 --batch-size 768 --ubatch-size 768 -t 4
-      --host 0.0.0.0 --port 8080 --embedding --pooling last
-      --parallel 4 --flash-attn on
+      -hf luluw/embeddinggemmatext2-65k-en-ne-trim-GGUF:Q4_K_M
+      -c 4096 --batch-size 1024 --ubatch-size 1024 -t 4
+      --host 0.0.0.0 --port 8080 --embedding
+      --pooling mean --parallel 4 --flash-attn on
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
