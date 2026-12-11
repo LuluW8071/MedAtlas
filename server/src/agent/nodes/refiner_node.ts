@@ -6,7 +6,7 @@ import { contextMessages } from '../context.js';
 import { messageText } from '../message_text.js';
 import { generationModel } from '../model.js';
 import { buildRefinerPrompt } from '../prompt/prompt_loader.js';
-import { noDashes } from '../text_clean.js';
+import { cleanAnswer, dropSeenImages } from '../text_clean.js';
 import type { RetrievedChunk } from '../../service/retrieve.js';
 import type { AgentState } from '../state.js';
 
@@ -29,11 +29,12 @@ export async function refinerNode(state: AgentState) {
     logger.info({ query: state.query }, 'no evidence; refiner skipped');
     return { messages: [new AIMessage(NO_EVIDENCE)], refinedContext: NO_EVIDENCE, grounding: '' as const, retraction: '' };
   }
-  const write = async () => noDashes(messageText(await generationModel.invoke([
+  const earlier = state.messages.filter(m => m.type === 'ai').map(messageText);
+  const write = async () => dropSeenImages(cleanAnswer(messageText(await generationModel.invoke([
     { role: 'system', content: await buildRefinerPrompt(retrievedContext, state.query, state.guardrailNotice) },
     ...contextMessages(state),
-  ])));
-  let refinedContext = agentConfig.refiner.enabled ? await write() : noDashes(messageText(passthroughAnswer(citations)));
+  ]))), earlier);
+  let refinedContext = agentConfig.refiner.enabled ? await write() : cleanAnswer(messageText(passthroughAnswer(citations)));
   // Unusable output (empty, or raw JSON or code the app never produces: a sign the user's message hijacked the format) gets one retry, then a plain fallback.
   if (agentConfig.refiner.enabled && !isUsableAnswer(refinedContext)) {
     logger.warn({ query: state.query }, 'writer output unusable; retrying once');

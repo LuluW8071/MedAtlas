@@ -7,44 +7,61 @@ import type { AgentState } from '../state.js';
 
 const norm = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
 
+const FILLER = new Set(['how', 'what', 'does', 'are', 'is', 'the', 'and', 'can', 'you', 'tell', 'about', 'usually', 'typically', 'commonly', 'common', 'be', 'would', 'like', 'explain', 'with', 'for', 'me', 'do', 'of', 'a', 'to']);
+const keywords = (text: string) => new Set((text.toLowerCase().match(/[a-z]{2,}/g) ?? []).filter(w => !FILLER.has(w)).map(w => w.replace(/(ing|ed|es|s)$/, '')));
+/** Same ask in other words ("How is X prevented?" vs "How is X usually prevented?"). */
+const sameAsk = (a: string, b: string) => {
+  const [ka, kb] = [keywords(a), keywords(b)];
+  const shared = [...ka].filter(w => kb.has(w)).length;
+  return Math.max(ka.size, kb.size) > 0 && shared / Math.max(ka.size, kb.size) >= 0.8;
+};
+
 export interface Followup { label: string; question: string }
 
 const clean = (text: string) => text.trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
 
-/** Defensively turn model output ("label || question" per line) into a deduped, capped list. A line with no `||` uses the question as its own label. */
+/** Defensively turn model output into a deduped, capped list. IKA format: `QUESTION:` (invitation shown) then `TOPIC_QUERY:` (plain question a click sends). A legacy `label || question` line still parses. */
 export function parseFollowups(text: string, count: number, askedBefore: string[] = []): Followup[] {
   const seen = new Set(askedBefore.map(norm));
   const out: Followup[] = [];
+  /** A real follow-up is a short question; anything else (an obeyed injection, JSON) is dropped. */
+  const add = (label: string, question: string) => {
+    if (!question.endsWith('?') || label.length > 160 || seen.has(norm(question)) || askedBefore.some(a => sameAsk(a, question)) || out.some(o => sameAsk(o.question, question)) || out.length >= count) return;
+    seen.add(norm(question));
+    out.push({ label: label || question, question });
+  };
+  const tagged = [...text.matchAll(/^\W*QUESTION\s*:\s*(.+)\n+\W*TOPIC_QUERY\s*:\s*(.+)$/gim)];
+  if (tagged.length) {
+    for (const [, label, question] of tagged) add(clean(label), clean(question));
+    return out;
+  }
   for (const line of text.split('\n')) {
     const item = line.replace(/^\s*(?:[-*•]+|\d+[.)]|\(\d+\))\s*/, '').trim();
     if (!item || /^none\.?$/i.test(item)) continue;
     const [first, ...rest] = item.split('||');
-    const question = clean(rest.length ? rest.join('||') : first);
-    const label = clean(first) || question;
-    if (!question || seen.has(norm(question))) continue;
-    seen.add(norm(question));
-    out.push({ label, question });
-    if (out.length >= count) break;
+    add(clean(rest.length ? first : ''), clean(rest.length ? rest.join('||') : first));
   }
   return out;
 }
 
 export async function followupNode(state: AgentState) {
   const { citations } = state;
-  if (!agentConfig.followup.enabled || !citations.length) return { followups: [], followupLabels: [] };
+  // Booking and clarification turns never suggest a topic question.
+  if (!agentConfig.followup.enabled || !citations.length || state.route === 'appointment' || state.route === 'clarify') return { followups: [], followupLabels: [] };
 
   try {
+    const asked = state.messages.filter(m => m.type === 'human').map(messageText);
     const prompt = renderPrompt(await loadPrompt('followup_node.md'), {
       count: String(agentConfig.followup.count),
       user_query: state.query,
       answer: state.refinedContext,
+      already_asked: asked.slice(-6).join('\n') || 'none',
       topics: [...new Set(citations.map(c => c.topic))].join('\n'),
     });
     const response = await chatModel.invoke([{ role: 'user', content: prompt }], {
       // Keep suggestions out of the user-facing token stream.
       tags: ['langsmith:nostream'],
     });
-    const asked = state.messages.filter(m => m.type === 'human').map(messageText);
     const items = parseFollowups(messageText(response), agentConfig.followup.count, asked);
     return { followups: items.map(item => item.question), followupLabels: items.map(item => item.label) };
   } catch (error) {

@@ -3,7 +3,7 @@ import { HumanMessage, type BaseMessage } from '@langchain/core/messages';
 
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
-import { noDashes } from '../agent/text_clean.js';
+import { cleanAnswer, noDashes } from '../agent/text_clean.js';
 import { agentRequestSchema } from '../schemas/api.js';
 import { getAgentGraph } from '../agent/graph.js';
 import { newUserTurnsSince, summarizeHistoryDelta } from '../agent/nodes/summarize_history.js';
@@ -67,7 +67,7 @@ export const agentRoute: RequestHandler = async (request, response) => {
 
     const stream = await graph.stream(
       { messages: [new HumanMessage(message)] },
-      { configurable: { thread_id: threadId }, streamMode: ['messages', 'custom'] },
+      { configurable: { thread_id: threadId, userId }, streamMode: ['messages', 'custom'] },
     );
     let streamedResponse = '';
 
@@ -99,7 +99,7 @@ export const agentRoute: RequestHandler = async (request, response) => {
 
     // The stored answer is the truth: after a retry, a fallback or a grounding retraction it can differ from what was streamed.
     const finalAnswer = [...((values.messages as BaseMessage[] | undefined) ?? [])].reverse().find(message => message.type === 'ai');
-    const finalText = finalAnswer ? noDashes(contentText(finalAnswer.content)) : '';
+    const finalText = finalAnswer ? cleanAnswer(contentText(finalAnswer.content)) : '';
     if (finalText.trim() && finalText.trim() !== streamedResponse.trim()) {
       streamedResponse = finalText;
       sendEvent(response, 'replace', { text: finalText });
