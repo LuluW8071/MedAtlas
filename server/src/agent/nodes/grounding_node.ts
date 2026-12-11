@@ -20,7 +20,7 @@ const INSTRUCTIONS = `You verify whether a medical answer is reasonably supporte
 /** Withdraw when the check puts at least this much probability on "Not supported". */
 const UNSUPPORTED_AT = 0.5;
 
-const RETRACTION = 'I could not confirm my answer against my medical references, so I am withdrawing it rather than risk giving you something wrong. Could you rephrase your question, or ask about a specific condition? For anything urgent, please speak with a clinician.';
+const RETRACTION = 'I could not be sure my answer was accurate, so I am withdrawing it rather than risk giving you something wrong. Could you rephrase your question, or ask about a specific condition? For anything urgent, please speak with a clinician.';
 
 /** Second, independent check of the written answer against the evidence it was written from (Gemini Decisions). A failed check withdraws the answer; only a verified answer is cached. */
 export async function groundingNode(state: AgentState) {

@@ -19,7 +19,7 @@ export const isUsableAnswer = (text: string) => text.trim() !== '' && !/^\s*(?:[
 
 const EMPTY_ANSWER = 'I could not put together an answer to that. Could you rephrase your question, or ask about a specific condition?';
 
-const NO_EVIDENCE = 'I could not find that in my medical references. I can help with health questions, such as a condition, symptom, test or treatment, and with booking appointments.';
+const NO_EVIDENCE = 'I could not find reliable information on that. I can help with health questions, such as a condition, symptom, test or treatment, and with booking appointments.';
 
 export async function refinerNode(state: AgentState) {
   logger.info('refiner node start');
@@ -29,11 +29,12 @@ export async function refinerNode(state: AgentState) {
     logger.info({ query: state.query }, 'no evidence; refiner skipped');
     return { messages: [new AIMessage(NO_EVIDENCE)], refinedContext: NO_EVIDENCE, grounding: '' as const, retraction: '' };
   }
-  const earlier = state.messages.filter(m => m.type === 'ai').map(messageText);
-  const write = async () => dropSeenImages(cleanAnswer(messageText(await generationModel.invoke([
-    { role: 'system', content: await buildRefinerPrompt(retrievedContext, state.query, state.guardrailNotice) },
+  // Figures already shown are removed from the evidence, so the writer never emits one that would vanish later.
+  const evidence = dropSeenImages(retrievedContext, state.messages.filter(m => m.type === 'ai').map(messageText));
+  const write = async () => cleanAnswer(messageText(await generationModel.invoke([
+    { role: 'system', content: await buildRefinerPrompt(evidence, state.query, state.guardrailNotice) },
     ...contextMessages(state),
-  ]))), earlier);
+  ])));
   let refinedContext = agentConfig.refiner.enabled ? await write() : cleanAnswer(messageText(passthroughAnswer(citations)));
   // Unusable output (empty, or raw JSON or code the app never produces: a sign the user's message hijacked the format) gets one retry, then a plain fallback.
   if (agentConfig.refiner.enabled && !isUsableAnswer(refinedContext)) {

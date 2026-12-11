@@ -97,3 +97,8 @@ test('leaked think tags are removed from answers', async () => {
   assert.equal(cleanAnswer('</think>\n\nGout is painful.'), 'Gout is painful.');
   assert.equal(cleanAnswer('reasoning here</think>Answer.'), 'Answer.');
 });
+
+test('chitchat prompts describe what MedAtlas is', async () => {
+  const { readFileSync } = await import('node:fs');
+  for (const dir of ['cloud', 'local']) assert.match(readFileSync(`src/agent/prompt/${dir}/chitchat_node.md`, 'utf8'), /About MedAtlas[\s\S]*does not diagnose/);
+});

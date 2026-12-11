@@ -38,7 +38,7 @@ test('an unsupported answer is withdrawn and replaces the stored message in plac
   mockDecision({ 0: 0.9, 1: 0.08, 2: 0.02 });
   const result = await groundingNode(stateOf());
   assert.equal(result.grounding, 'not_supported');
-  assert.match(result.retraction ?? '', /could not confirm/i);
+  assert.match(result.retraction ?? '', /could not be sure/i);
   assert.equal(result.messages?.[0].id, 'answer-1');
   assert.equal(result.messages?.[0].content, result.retraction);
   assert.deepEqual(result.citations, []);

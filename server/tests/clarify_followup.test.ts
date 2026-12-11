@@ -89,3 +89,7 @@ test('a rephrased copy of an already-asked question is dropped', () => {
   assert.deepEqual(parseFollowups('How is rabies diagnosed?', 3, asked), ['How is rabies diagnosed?']);
   assert.deepEqual(parseFollowups('How is diabetes treated?\nHow is diabetes usually treated?', 3), ['How is diabetes treated?']);
 });
+
+test('a reworded copy with an adverb is dropped', () => {
+  assert.deepEqual(parseFollowups('What is acupuncture generally used for?', 3, ['What is acupuncture used for?']), []);
+});

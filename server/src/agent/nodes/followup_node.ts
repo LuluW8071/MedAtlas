@@ -7,7 +7,7 @@ import type { AgentState } from '../state.js';
 
 const norm = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
 
-const FILLER = new Set(['how', 'what', 'does', 'are', 'is', 'the', 'and', 'can', 'you', 'tell', 'about', 'usually', 'typically', 'commonly', 'common', 'be', 'would', 'like', 'explain', 'with', 'for', 'me', 'do', 'of', 'a', 'to']);
+const FILLER = new Set(['how', 'what', 'does', 'are', 'is', 'the', 'and', 'can', 'you', 'tell', 'about', 'usually', 'typically', 'commonly', 'common', 'generally', 'mainly', 'mostly', 'often', 'main', 'primarily', 'normally', 'really', 'be', 'would', 'like', 'explain', 'with', 'for', 'me', 'do', 'of', 'a', 'to']);
 const keywords = (text: string) => new Set((text.toLowerCase().match(/[a-z]{2,}/g) ?? []).filter(w => !FILLER.has(w)).map(w => w.replace(/(ing|ed|es|s)$/, '')));
 /** Same ask in other words ("How is X prevented?" vs "How is X usually prevented?"). */
 const sameAsk = (a: string, b: string) => {
@@ -44,6 +44,18 @@ export function parseFollowups(text: string, count: number, askedBefore: string[
   return out;
 }
 
+const SKIP_SECTIONS = new Set(['key terms', 'resources', 'definition']);
+/** One line per topic with its section names, so the model can offer an angle the answer did not cover. */
+export function topicSections(citations: Array<{ topic: string; subheadings?: string[] }>): string {
+  const byTopic = new Map<string, Set<string>>();
+  for (const c of citations) {
+    const sections = byTopic.get(c.topic) ?? new Set<string>();
+    for (const heading of c.subheadings ?? []) if (!SKIP_SECTIONS.has(heading.toLowerCase())) sections.add(heading);
+    byTopic.set(c.topic, sections);
+  }
+  return [...byTopic].map(([topic, sections]) => (sections.size ? `${topic} (sections: ${[...sections].join(', ')})` : topic)).join('\n');
+}
+
 export async function followupNode(state: AgentState) {
   const { citations } = state;
   // Booking and clarification turns never suggest a topic question.
@@ -55,8 +67,8 @@ export async function followupNode(state: AgentState) {
       count: String(agentConfig.followup.count),
       user_query: state.query,
       answer: state.refinedContext,
-      already_asked: asked.slice(-6).join('\n') || 'none',
-      topics: [...new Set(citations.map(c => c.topic))].join('\n'),
+      already_asked: asked.slice(-20).map(q => `- ${q}`).join('\n') || 'none',
+      topics: topicSections(citations),
     });
     const response = await chatModel.invoke([{ role: 'user', content: prompt }], {
       // Keep suggestions out of the user-facing token stream.
