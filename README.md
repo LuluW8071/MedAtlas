@@ -130,8 +130,6 @@ curl -X POST http://localhost:4000/pinecone/ingest -F "file=@./assets/knowledge_
 curl http://localhost:4000/pinecone/ingest/<jobId>                                          # progress
 ```
 
-Or run the script: `bunx tsx server/scripts/ingest_kb.ts`.
-
 - **Chunking** is in embedder tokens (960 max, 50 overlap), with a character-based estimate and an exact cap through llama-server `/tokenize`. Chunks keep metadata (heading path, block kind, token counts, table parts, overlap).
 - **Idempotent**: chunk ids come from content, so re-ingesting skips stored chunks and removes stale ones. Any chunker change changes ids and forces full re-embedding (local compute only).
 - **Quantization**: dense vectors use Qdrant TurboQuant 4-bit (pinned memory), which needs Qdrant 1.19+ (compose pins `v1.19.2`).
@@ -150,10 +148,9 @@ cd server && bun test ./tests/chunker.test.ts           # one file
 ```
 
 Mongo-backed tests (`auth`, `appointment_operations`) use a throwaway `medatlas_test_*` database and
-need Mongo running. Live scripts (ingest, retrieval checks and evals, agent smoke) are in
+need Mongo running. Live eval scripts are in
 `server/scripts/`, for example `bunx tsx server/scripts/retrieval_eval.ts` (questions in
-`server/tests/data/retrieval_eval.json`) and `bunx tsx server/scripts/chunk.ts ./knowledge.md`
-for chunking diagnostics.
+`server/tests/data/retrieval_eval.json`).
 
 ## Structure
 
