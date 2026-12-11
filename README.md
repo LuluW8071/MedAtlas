@@ -44,6 +44,8 @@ Set in `server/.env` (see `server/.env.example`; environment loading is relative
 | `HISTORY_TOKEN_BUDGET` | Token budget before history is truncated for model calls (default 3000) |
 | `ANSWER_CACHE_TTL_SECONDS` | Answer cache lifetime (default 7 days) |
 | `APPOINTMENT_TIMEZONE` | Default `Asia/Kathmandu` |
+| `SEMANTIC_CACHE`, `SEMANTIC_CACHE_THRESHOLD` | Semantic answer cache on/off (default `true`) and cosine threshold (default `0.92`). Set `false` if similar questions return the wrong answer |
+| `HEALTH_DATA_KEY` | Base64 32-byte key encrypting saved health notes (AES-256-GCM); unset disables them |
 
 Environment files are local-only. Commit `.env.example`, never `.env`.
 
@@ -99,10 +101,10 @@ flowchart TD
 - **router**: an exact click on the suggested follow-up, or a whole-message greeting/thanks/ack, skips the LLM (not while a clarification is pending). Otherwise structured output gives `route` (`chitchat`, `clarify`, `knowledge_base`, `appointment`), a standalone `query` that keeps negations verbatim, and `topicName`.
 - **topicName**: set when the user names one disease or treatment. It is fuzzy-matched to topic titles in Redis (key `topics`) and becomes a Qdrant `topic` filter (up to 3 titles); an empty scoped search retries unscoped.
 - **retrieve**: Qdrant dense + native `qdrant/bm25` sparse with RRF fusion, then Cohere rerank.
-- **response_refiner**: writes the cited answer; turn off in `agent_config.ts` to return the top passages verbatim.
-- **followup**: produces one suggested next question, rendered under the last answer.
-- **booking**: one tool-calling model call (book, cancel, reschedule), then one call that words the result. The model asks only for missing details. Appointments live in Mongo.
-- **Answer cache**: exact match in Mongo, plus a semantic tier in Redis (Redis 8 vector sets, cosine threshold in `agent_config.ts`). Negated queries skip the semantic tier because embeddings place "symptoms of X" and "not symptoms of X" almost together. Re-ingesting bumps a corpus generation that invalidates both tiers.
+- **response_refiner**: writes a short, plainly formatted answer (paragraph, lead sentence plus bullets, or bullets) in its own words, never mentioning sources or internals; images already shown earlier in the chat are dropped from its input; turn off in `agent_config.ts` to return the top passages verbatim.
+- **followup**: produces one suggested next question under the last answer. It sees earlier asked questions and drops reworded copies, runs on cache hits too, and returns nothing after urgent, declined, clarifying or booking replies.
+- **booking**: short bounded tool loop (book, cancel, reschedule). Details are kept in Redis (`bkmem:<thread>`, 1 h), dates are ISO 8601 only, and every write needs a confirmation from a later user reply. Appointments live in Mongo. Saved health notes are encrypted and tied to the signed-in user.
+- **Answer cache**: exact match in Mongo, plus a semantic tier in Redis (Redis 8 vector sets, cosine threshold in `agent_config.ts`). Toggle with `SEMANTIC_CACHE`. Negated queries skip the semantic tier because embeddings place "symptoms of X" and "not symptoms of X" almost together. Re-ingesting bumps a corpus generation that invalidates both tiers.
 
 Feature switches (clarify, followup, refiner, semantic cache) live in `server/src/config/agent_config.ts`; restart the server after editing.
 
@@ -134,6 +136,7 @@ curl http://localhost:4000/pinecone/ingest/<jobId>                              
 - **Idempotent**: chunk ids come from content, so re-ingesting skips stored chunks and removes stale ones. Any chunker change changes ids and forces full re-embedding (local compute only).
 - **Quantization**: dense vectors use Qdrant TurboQuant 4-bit (pinned memory), which needs Qdrant 1.19+ (compose pins `v1.19.2`).
 - Job state is in memory and lost on restart.
+- **Figures** from PDFs are cropped to the picture plus its own label text only, without surrounding page text.
 
 ## Commands
 
