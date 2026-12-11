@@ -17,6 +17,7 @@ const RECURRING_PAGE_SHARE = 0.5;
 const MIN_RECURRING_PAGES = 5;
 const CLUSTER_GAP = 6;
 const LABEL_MAX_CHARS = 40;
+const LABEL_OVERLAP = 0.1;
 const IMAGE_SCALE = 2;
 
 
@@ -110,6 +111,10 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
   const union = (a: Rect, b: Rect): Rect => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
   const touches = (a: Rect, b: Rect, gap: number) => a[0] - gap <= b[2] && b[0] - gap <= a[2] && a[1] - gap <= b[3] && b[1] - gap <= a[3];
   const contains = (outer: Rect, inner: Rect, slack = 1) => outer[0] - slack <= inner[0] && outer[1] - slack <= inner[1] && outer[2] + slack >= inner[2] && outer[3] + slack >= inner[3];
+  const mostlyOver = (picture: Rect, label: Rect) => {
+    const shared: Rect = [Math.max(picture[0], label[0]), Math.max(picture[1], label[1]), Math.min(picture[2], label[2]), Math.min(picture[3], label[3])];
+    return area(label) > 0 && area(shared) / area(label) >= LABEL_OVERLAP;
+  };
   const toRect = (b: Block['bbox']): Rect => [b.x, b.y, b.x + b.w, b.y + b.h];
 
   function figureRegions(blocks: Block[], images: mupdf.Image[], page: Rect): Rect[] {
@@ -139,7 +144,8 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
         return overlap / height <= 0.5;
       })
       // The picture plus only the short labels that overlap it: no frame, no neighbouring page text.
-      .map(({ rect }) => labelRects.filter(label => touches(rect, label, 12)).reduce(union, rect));
+      // Labels must sit on the picture: a heading or body line merely near its edge would drag page text into the crop.
+      .map(({ rect }) => labelRects.filter(label => mostlyOver(rect, label)).reduce(union, rect));
   }
 
   function renderRegion(page: mupdf.Page, region: Rect): Uint8Array {
