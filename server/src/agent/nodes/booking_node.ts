@@ -1,16 +1,19 @@
-import { AIMessage, ToolMessage } from '@langchain/core/messages';
+import { AIMessage, ToolMessage, type BaseMessage } from '@langchain/core/messages';
+import type { RunnableConfig } from '@langchain/core/runnables';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 
 import { logger } from '../../config/logger.js';
 import { contextMessages } from '../context.js';
-import { chatModel } from '../model.js';
+import { bookingModel } from '../model.js';
 import { messageText } from '../message_text.js';
+import { renderMemory, readMemory, touchMemory, type BookingMemory } from '../../service/booking_memory.js';
 import { buildBookingPrompt } from '../prompt/prompt_loader.js';
 import { bookingTools } from '../tools/index.js';
 import type { AgentState } from '../state.js';
 
-// One operation per turn; the node runs it directly, with no model-tool loop.
-const modelWithTools = chatModel.bindTools(bookingTools, { parallel_tool_calls: false });
+// A short bounded tool loop: save details, look up, ask for confirmation, then act. Writes are gated in code (see booking_context.ts).
+const MAX_STEPS = 6;
+const modelWithTools = bookingModel.bindTools(bookingTools, { parallel_tool_calls: false });
 const toolsByName: Record<string, StructuredToolInterface> = Object.fromEntries(bookingTools.map(tool => [tool.name, tool]));
 
 const TOOL_MARKUP = /<ifm\|tool_calls?>/;
@@ -23,11 +26,14 @@ function parseMarkupCall(text: string): { name: string; args: Record<string, unk
   const tool = bookingTools.find(candidate => rawName && (candidate.name === rawName || candidate.name.startsWith(rawName.replace(/s$/, '').slice(0, 5))));
   if (!tool) return undefined;
   const args: Record<string, unknown> = {};
+  let date = '', time = '';
   for (const [, key, value] of text.matchAll(/<ifm\|arg_key>\s*([\w-]+)\s*<\/ifm\|arg_key>\s*<ifm\|arg_value>([\s\S]*?)<\/ifm\|arg_value>/g)) {
-    const [dateKey, timeKey] = tool.name === 'reschedule_appointment' ? ['new_date', 'new_time'] : ['appointmentDate', 'appointmentTime'];
     const lower = key.toLowerCase();
-    args[DATE_KEYS.has(lower) ? dateKey : TIME_KEYS.has(lower) ? timeKey : key] = value.trim();
+    if (DATE_KEYS.has(lower)) date = value.trim();
+    else if (TIME_KEYS.has(lower)) time = value.trim();
+    else args[lower === 'startat' || lower === 'start_at' ? 'startAt' : key] = value.trim();
   }
+  if (date && time && !args.startAt) args.startAt = `${date}T${time}`;
   return { name: tool.name, args, id: `markup-${Date.now()}`, type: 'tool_call' };
 }
 
@@ -63,60 +69,70 @@ function confirmedAppointmentContext(messages: AgentState['messages']): string {
   return [...appointments.values()].join('\n');
 }
 
-function toolMessage(output: ToolMessage): string {
+/** Memory for this thread, refreshed so the one-hour clock restarts on every booking turn. A Redis outage degrades to "nothing known". */
+async function loadMemory(threadId: string | undefined): Promise<BookingMemory> {
+  if (!threadId) return { people: {} };
   try {
-    const text = typeof output.content === 'string' ? output.content : output.content.map(String).join('');
-    return (JSON.parse(text) as { message?: string }).message ?? '';
-  } catch {
-    return '';
+    await touchMemory(threadId);
+    return await readMemory(threadId);
+  } catch (error) {
+    logger.warn({ err: error }, 'booking memory unavailable');
+    return { people: {} };
   }
 }
 
-/** One tool-calling turn: ask for missing details, or run the chosen operation and report its result in natural language. */
-export async function bookingNode(state: AgentState) {
+async function runTool(call: NonNullable<AIMessage['tool_calls']>[number], config: RunnableConfig): Promise<ToolMessage> {
+  const tool = toolsByName[call.name];
+  if (!tool) return new ToolMessage({ tool_call_id: call.id ?? call.name, content: JSON.stringify({ ok: false, message: 'Unknown tool.' }) });
+  try {
+    return await tool.invoke(call, config) as ToolMessage;
+  } catch (error) {
+    logger.warn({ err: error, tool: call.name }, 'booking tool failed');
+    return new ToolMessage({ tool_call_id: call.id ?? call.name, content: JSON.stringify({ ok: false, message: 'That step failed. Tell the user and offer to try again.' }) });
+  }
+}
+
+/** One booking turn: remember details, ask for what is missing, confirm, then act and report the result in natural language. */
+export async function bookingNode(state: AgentState, config?: RunnableConfig) {
   logger.info({ messageCount: state.messages.length }, 'booking node start');
+
+  const threadId = (config?.configurable as { thread_id?: string } | undefined)?.thread_id;
+  const humanCount = state.messages.filter(message => message.type === 'human').length;
+  const toolConfig: RunnableConfig = { ...config, configurable: { ...config?.configurable, humanCount } };
 
   const basePrompt = await buildBookingPrompt(state.guardrailNotice);
   const history = contextMessages(state);
   const appointmentContext = confirmedAppointmentContext(history);
-  const systemPrompt = appointmentContext
-    ? `${basePrompt}\n\n## Confirmed appointment context\n${appointmentContext}\nUse this verified conversation context when the latest request refers to one of these appointments. Ask for identifying information only when context remains ambiguous.`
-    : basePrompt;
-  let response: AIMessage = await modelWithTools.invoke([
-    { role: 'system', content: systemPrompt },
-    ...history,
-  ]);
+  const memory = await loadMemory(threadId);
+  const systemPrompt = [
+    basePrompt,
+    `## Known so far (this chat, last hour)\n${renderMemory(memory)}\nNever ask again for anything listed here. If the user corrects a value, save the new one with save_booking_detail and acknowledge the change. If it is unclear which person or which detail they mean, ask.`,
+    appointmentContext && `## Confirmed appointment context\n${appointmentContext}\nUse this verified conversation context when the latest request refers to one of these appointments. Ask for identifying information only when context remains ambiguous.`,
+  ].filter(Boolean).join('\n\n');
 
-  if (!response.tool_calls?.length && TOOL_MARKUP.test(messageText(response))) {
-    const parsed = parseMarkupCall(messageText(response));
-    // Rebuild the AI turn with a real tool call so history and the tool result line up.
-    response = new AIMessage({ content: '', tool_calls: parsed ? [parsed] : [] });
-    if (!parsed) response = new AIMessage('Sorry, I could not process that. Could you tell me the details again?');
+  const turn: BaseMessage[] = [];
+  for (let step = 0; step < MAX_STEPS; step += 1) {
+    let response: AIMessage = await modelWithTools.invoke([{ role: 'system', content: systemPrompt }, ...history, ...turn]);
+    if (!response.tool_calls?.length && TOOL_MARKUP.test(messageText(response))) {
+      const parsed = parseMarkupCall(messageText(response));
+      // Rebuild the AI turn with a real tool call so history and the tool result line up.
+      response = parsed
+        ? new AIMessage({ content: '', tool_calls: [parsed] })
+        : new AIMessage('Sorry, I could not process that. Could you tell me the details again?');
+    }
+    turn.push(response);
+    const calls = response.tool_calls ?? [];
+    if (!calls.length) break;
+    for (const call of calls) turn.push(await runTool(call, toolConfig));
   }
 
-  const [call] = response.tool_calls ?? [];
-  // No tool call: the model is asking for missing details or declining.
-  if (!call) {
-    logger.info('booking node asking for details');
-    return { messages: [response], retrievedContext: '', refinedContext: messageText(response), citations: [] };
-  }
+  // The step cap ended on a tool result: one last call without tools words it for the user.
+  if (turn.at(-1)?.type === 'tool') turn.push(await bookingModel.invoke([{ role: 'system', content: systemPrompt }, ...history, ...turn]));
 
-  const output = await toolsByName[call.name].invoke(call);
-  // One more model call, without tools, so the reply is worded naturally from the tool result.
-  const followUp = await chatModel.invoke([
-    { role: 'system', content: systemPrompt },
-    ...history,
-    response,
-    output,
-  ]);
-  const reply = messageText(followUp) || toolMessage(output) || 'Sorry, something went wrong. Could you try again?';
-  logger.info({ tool: call.name, reply }, 'booking node done');
+  const last = turn.at(-1);
+  const reply = (last && last.type === 'ai' ? messageText(last) : '') || 'Sorry, something went wrong. Could you try again?';
+  logger.info({ steps: turn.length, tools: turn.flatMap(message => (message instanceof AIMessage ? message.tool_calls ?? [] : [])).map(call => call.name) }, 'booking node done');
 
-  // Keep the call and its result in history so later turns can reuse the confirmed email.
-  return {
-    messages: [response, output, messageText(followUp) ? followUp : new AIMessage(reply)],
-    retrievedContext: '',
-    refinedContext: reply,
-    citations: [],
-  };
+  // Keep calls and results in history so later turns see what was done.
+  return { messages: turn, retrievedContext: '', refinedContext: reply, citations: [] };
 }

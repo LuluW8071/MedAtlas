@@ -19,6 +19,8 @@ export const env = {
   mongoUri: optionalEnv('MONGODB_URI', 'mongodb://127.0.0.1:27017')!,
   mongoDbName: optionalEnv('MONGODB_DB_NAME', 'medatlas')!,
   appointmentTimezone: optionalEnv('APPOINTMENT_TIMEZONE', 'Asia/Kathmandu')!,
+  /** Base64 of 32 random bytes (openssl rand -base64 32). Without it the health notes feature is off and nothing is stored. */
+  healthDataKey: optionalEnv('HEALTH_DATA_KEY'),
 
   pineconeApiKey: optionalEnv('PINECONE_API_KEY'),
   qdrantUrl: optionalEnv('QDRANT_URL', 'http://127.0.0.1:6335')!,
@@ -44,8 +46,8 @@ export const env = {
 
   cohereApiKey: optionalEnv('COHERE_API_KEY'),
   cohereRerankModel: optionalEnv('COHERE_RERANK_MODEL', 'rerank-v3.5')!,
-  /** Gemini Decisions when GEMINI_API_KEYS is set, otherwise Cohere; RERANKER overrides. */
-  reranker: (optionalEnv('RERANKER', geminiKeys.length ? 'gemini' : 'cohere') === 'cohere' ? 'cohere' : 'gemini') as 'cohere' | 'gemini',
+  /** Gemini Decisions by default; RERANKER=cohere switches to Cohere. */
+  reranker: (optionalEnv('RERANKER', 'gemini') === 'cohere' ? 'cohere' : 'gemini') as 'cohere' | 'gemini',
   geminiApiKeys: geminiKeys,
   historyTokenBudget: positiveIntegerEnv('HISTORY_TOKEN_BUDGET', 3000),
   answerCacheTtlSeconds: positiveIntegerEnv('ANSWER_CACHE_TTL_SECONDS', 7 * 24 * 60 * 60),

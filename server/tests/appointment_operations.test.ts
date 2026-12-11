@@ -27,6 +27,11 @@ function futureOffset(): number {
   return 7 + Math.floor(Math.random() * 40);
 }
 
+/** A local wall-time ISO start `offsetDays` ahead at a random half hour between 06:00 and 22:30. */
+function startAt(offsetDays: number): string {
+  return `${futureDate(offsetDays)}T${appointmentTime()}`;
+}
+
 function patientName(): string {
   return `Patient ${randomUUID().slice(0, 8)}`;
 }
@@ -41,8 +46,7 @@ test('cancellation changes one matching scheduled appointment and is not repeata
   const booking = await bookAppointment({
     name: patientName(),
     email: patientEmail,
-    appointmentDate: futureDate(futureOffset()),
-    appointmentTime: appointmentTime(),
+    startAt: startAt(futureOffset()),
   });
   assert.equal(booking.ok, true);
 
@@ -59,15 +63,15 @@ test('ambiguous email matches fail without changing appointments', async () => {
   const { bookAppointment, cancelAppointment, rescheduleAppointment } = await import('../src/service/appointments.js');
   const patientEmail = email();
   const original = [
-    { appointmentDate: futureDate(futureOffset()), appointmentTime: appointmentTime() },
-    { appointmentDate: futureDate(futureOffset() + 50), appointmentTime: appointmentTime() },
+    { startAt: startAt(futureOffset()) },
+    { startAt: startAt(futureOffset() + 50) },
   ];
   for (const value of original) {
     assert.equal((await bookAppointment({ name: patientName(), email: patientEmail, ...value })).ok, true);
   }
 
   assert.equal((await cancelAppointment(patientEmail)).ok, false);
-  assert.equal((await rescheduleAppointment(patientEmail, futureDate(futureOffset() + 100), appointmentTime())).ok, false);
+  assert.equal((await rescheduleAppointment(patientEmail, startAt(futureOffset() + 100))).ok, false);
   const matches = await rowsFor(patientEmail);
   assert.equal(matches.length, 2);
   assert.ok(matches.every(appointment => appointment.status === 'scheduled'));
@@ -77,7 +81,7 @@ test('rescheduling without a matching appointment does not create one', async ()
   const { rescheduleAppointment } = await import('../src/service/appointments.js');
   const patientEmail = email();
 
-  const result = await rescheduleAppointment(patientEmail, futureDate(futureOffset()), appointmentTime());
+  const result = await rescheduleAppointment(patientEmail, startAt(futureOffset()));
   assert.equal(result.ok, false);
   assert.equal((await rowsFor(patientEmail)).length, 0);
 });
@@ -87,19 +91,15 @@ test('unavailable reschedule preserves original appointment and creates no repla
   const patientEmail = email();
   const blockingEmail = email();
   const originalInput = {
-    appointmentDate: futureDate(futureOffset()),
-    appointmentTime: appointmentTime(),
+    startAt: startAt(futureOffset()),
   };
-  const target = {
-    appointmentDate: futureDate(futureOffset() + 50),
-    appointmentTime: appointmentTime(),
-  };
+  const target = { startAt: startAt(futureOffset() + 50) };
   const original = await bookAppointment({ name: patientName(), email: patientEmail, ...originalInput });
   const blocking = await bookAppointment({ name: patientName(), email: blockingEmail, ...target });
   assert.equal(original.ok, true);
   assert.equal(blocking.ok, true);
 
-  const result = await rescheduleAppointment(patientEmail, target.appointmentDate, target.appointmentTime);
+  const result = await rescheduleAppointment(patientEmail, target.startAt);
   assert.equal(result.ok, false);
 
   const rows = await rowsFor(patientEmail);
@@ -109,22 +109,20 @@ test('unavailable reschedule preserves original appointment and creates no repla
 });
 
 test('successful reschedule updates matching appointment in place', async () => {
-  const { bookAppointment, rescheduleAppointment, parseAppointmentDate } = await import('../src/service/appointments.js');
+  const { bookAppointment, rescheduleAppointment, parseStartAt } = await import('../src/service/appointments.js');
   const patientEmail = email();
   const original = await bookAppointment({
     name: patientName(),
     email: patientEmail,
-    appointmentDate: futureDate(futureOffset()),
-    appointmentTime: appointmentTime(),
+    startAt: startAt(futureOffset()),
   });
   assert.equal(original.ok, true);
 
-  const newDate = futureDate(futureOffset() + 50);
-  const newTime = appointmentTime();
-  const result = await rescheduleAppointment(patientEmail, newDate, newTime);
+  const newStart = startAt(futureOffset() + 50);
+  const result = await rescheduleAppointment(patientEmail, newStart);
   assert.equal(result.ok, true);
   assert.equal(result.previousAppointmentAt, original.appointmentAt);
-  assert.equal(result.appointmentAt, parseAppointmentDate(newDate, newTime)?.toISOString());
+  assert.equal(result.appointmentAt, parseStartAt(newStart)?.toISOString());
 
   const rows = await rowsFor(patientEmail);
   assert.equal(rows.length, 1);

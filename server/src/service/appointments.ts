@@ -1,4 +1,4 @@
-import type { Filter, ObjectId } from 'mongodb';
+import { ObjectId, type Filter } from 'mongodb';
 import { z } from 'zod';
 
 import { env } from '../config/env.js';
@@ -13,6 +13,10 @@ interface AppointmentDoc {
   timezone: string;
   createdAt: number;
   status: 'scheduled' | 'cancelled';
+  /** Logged-in account that made the booking; absent on older rows. */
+  userId?: string;
+  /** Who the booking is for within that account ("self", "mother"). */
+  personKey?: string;
 }
 
 const appointments = () => getDb().collection<AppointmentDoc>('appointments');
@@ -29,8 +33,10 @@ type WallTime = DateParts & { hour: number; minute: number };
 export interface AppointmentInput {
   name: string;
   email: string;
-  appointmentDate: string;
-  appointmentTime: string;
+  /** ISO 8601 start, see parseStartAt. */
+  startAt: string;
+  userId?: string;
+  personKey?: string;
 }
 
 export interface AppointmentResult {
@@ -76,61 +82,18 @@ function wallTimeToDate(value: WallTime): Date {
   return new Date(guess.getTime() - timezoneOffsetMs(guess));
 }
 
-function datePartsFromDate(date: Date): DateParts {
-  const parts = zonedParts(date);
-  return { year: parts.year, month: parts.month, day: parts.day };
-}
+const isoWithOffset = z.string().datetime({ offset: true });
+const isoLocal = z.string().datetime({ local: true });
 
-function addDays(value: DateParts, days: number): DateParts {
-  const date = new Date(Date.UTC(value.year, value.month - 1, value.day + days));
-  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
-}
-
-function parseDate(value: string, now: Date): DateParts | null {
-  const normalized = value.trim().toLowerCase();
-  const current = datePartsFromDate(now);
-  const iso = normalized.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
-  if (iso) {
-    const result = { year: Number(iso[1]), month: Number(iso[2]), day: Number(iso[3]) };
-    const check = new Date(Date.UTC(result.year, result.month - 1, result.day));
-    return check.getUTCFullYear() === result.year && check.getUTCMonth() + 1 === result.month && check.getUTCDate() === result.day
-      ? result
-      : null;
-  }
-  if (normalized === 'today') return current;
-  if (normalized === 'tomorrow') return addDays(current, 1);
-  if (normalized === 'day after tomorrow') return addDays(current, 2);
-  if (normalized === 'next week') return addDays(current, 7);
-  const inDays = normalized.match(/^in (\d+) days?$/);
-  if (inDays) return addDays(current, Number(inDays[1]));
-
-  const weekday = normalized.match(/^next (monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/);
-  if (!weekday) return null;
-  const weekdays = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
-  const currentWeekday = new Date(Date.UTC(current.year, current.month - 1, current.day)).getUTCDay();
-  return addDays(current, (weekdays.indexOf(weekday[1]) - currentWeekday + 7) % 7 || 7);
-}
-
-function parseTime(value: string): { hour: number; minute: number } | null {
-  const normalized = value.trim().toLowerCase();
-  if (normalized === 'noon') return { hour: 12, minute: 0 };
-  const match = normalized.match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm)?$/);
-  if (!match) return null;
-  let hour = Number(match[1]);
-  const minute = Number(match[2] ?? 0);
-  if (match[3] && (hour < 1 || hour > 12)) return null;
-  if (!match[3] && hour > 23) return null;
-  if (minute > 59) return null;
-  if (match[3] === 'pm' && hour < 12) hour += 12;
-  if (match[3] === 'am' && hour === 12) hour = 0;
-  return { hour, minute };
-}
-
-export function parseAppointmentDate(dateInput: string, timeInput: string, now = new Date()): Date | null {
-  const date = parseDate(dateInput, now);
-  const time = parseTime(timeInput);
-  if (!date || !time) return null;
-  return wallTimeToDate({ ...date, ...time });
+/** The one storage format: ISO 8601 with Z or an offset, or a local wall time (YYYY-MM-DDTHH:mm) read in the appointment timezone. Natural language is interpreted by the model, never here. */
+export function parseStartAt(value: string): Date | null {
+  const text = value.trim();
+  if (isoWithOffset.safeParse(text).success) return new Date(text);
+  if (!isoLocal.safeParse(text).success) return null;
+  const [date, time] = text.split('T');
+  const [year, month, day] = date.split('-').map(Number);
+  const [hour, minute] = time.split(':').map(Number);
+  return wallTimeToDate({ year, month, day, hour, minute });
 }
 
 function displayDate(date: Date): string {
@@ -146,9 +109,9 @@ function normalizedEmail(value: string): string | null {
   return parsed.success ? parsed.data.toLowerCase() : null;
 }
 
-function validateSlot(dateInput: string, timeInput: string, now: Date): { appointment?: Date; error?: string } {
-  const appointment = parseAppointmentDate(dateInput, timeInput, now);
-  if (!appointment) return { error: 'Invalid appointment date or time.' };
+function validateSlot(startAt: string, now: Date): { appointment?: Date; error?: string } {
+  const appointment = parseStartAt(startAt);
+  if (!appointment) return { error: 'Invalid appointment date or time. A full date and time is required.' };
 
   const local = zonedParts(appointment);
   if (local.hour < openingHour || local.hour > closingHour || (local.hour === closingHour && local.minute > 0)) {
@@ -169,18 +132,35 @@ function overlappingAppointment(start: number, end: number, excludeId?: ObjectId
   };
 }
 
-/** The single scheduled appointment for an email, or the user-facing reason there is not exactly one. */
-async function scheduledFor(email: string): Promise<{ appointment?: AppointmentDoc; error?: string }> {
+/** Scheduled appointments for an email, as the model needs them to pick one. */
+export async function listScheduled(emailInput: string): Promise<{ ok: boolean; message: string; appointments: Array<{ id: string; name: string; startsAt: string; when: string }> }> {
+  const email = normalizedEmail(emailInput);
+  if (!email) return { ok: false, message: 'A valid email address is required.', appointments: [] };
+  const rows = await appointments().find({ status: 'scheduled', email }).sort({ appointmentAt: 1 }).limit(10).toArray();
+  return {
+    ok: true,
+    message: rows.length ? `${rows.length} scheduled appointment(s) found.` : 'No scheduled appointment was found for that email address.',
+    appointments: rows.map(row => ({ id: row._id.toHexString(), name: row.name, startsAt: new Date(row.appointmentAt).toISOString(), when: displayDate(new Date(row.appointmentAt)) })),
+  };
+}
+
+/** The scheduled appointment to change: the one with that id, or the only one for the email; otherwise the user-facing reason. */
+async function scheduledFor(email: string, appointmentId?: string): Promise<{ appointment?: AppointmentDoc; error?: string }> {
+  if (appointmentId) {
+    if (!ObjectId.isValid(appointmentId)) return { error: 'That appointment could not be found.' };
+    const match = await appointments().findOne({ _id: new ObjectId(appointmentId), status: 'scheduled', email });
+    return match ? { appointment: match } : { error: 'That appointment could not be found for this email address.' };
+  }
   const matches = await appointments().find({ status: 'scheduled', email }).limit(2).toArray();
   if (matches.length === 0) return { error: 'No scheduled appointment was found for that email address.' };
-  if (matches.length > 1) return { error: 'Multiple scheduled appointments match that email address. Please contact the clinic to resolve the ambiguity.' };
+  if (matches.length > 1) return { error: 'Multiple scheduled appointments match that email address. List them and ask the user which one.' };
   return { appointment: matches[0] };
 }
 
 export async function bookAppointment(input: AppointmentInput, now = new Date()): Promise<AppointmentResult> {
   const email = normalizedEmail(input.email);
   if (!email) return { ok: false, message: 'A valid email address is required.' };
-  const validation = validateSlot(input.appointmentDate, input.appointmentTime, now);
+  const validation = validateSlot(input.startAt, now);
   if (!validation.appointment) return { ok: false, message: validation.error! };
   const appointment = validation.appointment;
 
@@ -198,6 +178,8 @@ export async function bookAppointment(input: AppointmentInput, now = new Date())
     timezone,
     createdAt: now.getTime(),
     status: 'scheduled',
+    ...(input.userId ? { userId: input.userId } : {}),
+    ...(input.personKey ? { personKey: input.personKey } : {}),
   } as AppointmentDoc);
 
   return {
@@ -208,11 +190,11 @@ export async function bookAppointment(input: AppointmentInput, now = new Date())
   };
 }
 
-export async function cancelAppointment(emailInput: string): Promise<AppointmentResult> {
+export async function cancelAppointment(emailInput: string, appointmentId?: string): Promise<AppointmentResult> {
   const email = normalizedEmail(emailInput);
   if (!email) return { ok: false, message: 'A valid email address is required.' };
 
-  const { appointment, error } = await scheduledFor(email);
+  const { appointment, error } = await scheduledFor(email, appointmentId);
   if (!appointment) return { ok: false, message: error! };
 
   const updated = await appointments().updateOne({ _id: appointment._id, status: 'scheduled' }, { $set: { status: 'cancelled' } });
@@ -228,18 +210,18 @@ export async function cancelAppointment(emailInput: string): Promise<Appointment
 
 export async function rescheduleAppointment(
   emailInput: string,
-  newDate: string,
-  newTime: string,
+  startAt: string,
   now = new Date(),
+  appointmentId?: string,
 ): Promise<AppointmentResult> {
   const email = normalizedEmail(emailInput);
   if (!email) return { ok: false, message: 'A valid email address is required.' };
 
-  const found = await scheduledFor(email);
+  const found = await scheduledFor(email, appointmentId);
   if (!found.appointment) return { ok: false, message: found.error! };
   const appointment = found.appointment;
 
-  const validation = validateSlot(newDate, newTime, now);
+  const validation = validateSlot(startAt, now);
   if (!validation.appointment) return { ok: false, message: validation.error! };
 
   const nextAppointment = validation.appointment;
