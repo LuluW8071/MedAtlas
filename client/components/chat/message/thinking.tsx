@@ -2,6 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { useEffect, useState } from "react";
+import { useShowReasoning } from "@/lib/show-reasoning";
 import type { Message } from "@/lib/types";
 
 /** Seconds (one decimal) since `startedAt`, ticking every 100ms while `active`. */
@@ -31,7 +32,8 @@ export function ThinkingBlock({ message, isStreaming }: { message: Message; isSt
   const thinking = isStreaming && !!message.thinkingStartedAt && message.thinkingMs === undefined;
   const seconds = useElapsedSeconds(message.thinkingStartedAt, thinking);
   const [open, setOpen] = useState<boolean | undefined>(undefined);
-  const reasoning = message.reasoning?.trim();
+  const [showReasoning] = useShowReasoning();
+  const reasoning = showReasoning ? message.reasoning?.trim() : undefined;
   if (!thinking && message.thinkingMs === undefined && !reasoning) return null;
 
   // Open while thinking so tokens are seen live; collapsed once the answer starts, unless the user chose.

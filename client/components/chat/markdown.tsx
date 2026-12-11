@@ -18,15 +18,14 @@ const components: Components = {
   ),
   pre: ({ children }) => <pre>{children}</pre>,
   // Chunk images are stored as `images/<file>`; the server serves them from /kb-images.
-  img: ({ src, alt }) => {
+  img: ({ src }) => {
     if (typeof src !== "string" || !src) return null;
     const url = /^https?:\/\//.test(src) ? src : `${apiUrl}/kb-images/${src.split("/").pop()}`;
     return (
-      <a href={url} target="_blank" rel="noopener noreferrer" className="my-3 block w-fit max-w-full">
+      <span className="my-3 block w-fit max-w-full">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt={alt ?? ""} loading="lazy" onError={(event) => { event.currentTarget.parentElement?.setAttribute("hidden", ""); }} className="max-h-80 max-w-full rounded-lg border border-slate-200 bg-white object-contain dark:border-zinc-800" />
-        {alt && alt !== "figure" && <span className="mt-1 block text-xs text-slate-500 dark:text-zinc-400">{alt}</span>}
-      </a>
+        <img src={url} alt="" loading="lazy" onError={(event) => { event.currentTarget.parentElement?.setAttribute("hidden", ""); }} className="max-h-80 max-w-full rounded-lg border border-slate-200 bg-white object-contain dark:border-zinc-800" />
+      </span>
     );
   },
 };

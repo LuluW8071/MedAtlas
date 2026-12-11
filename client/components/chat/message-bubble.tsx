@@ -76,28 +76,24 @@ export function MessageBubble({
     );
   }
 
+  const offered = message.suggestion ?? (isLatest ? suggestion : undefined);
   const citations = message.citations ?? [];
   const toggle = (value: "like" | "dislike") => setFeedback((current) => (current === value ? null : value));
 
   return (
     <div className="animate-slide-up w-full max-w-[90%] space-y-3">
-      {!isStreaming && citations.length > 0 && (
-        <p className="text-xs text-slate-500 dark:text-zinc-400">
-          {citations.length} {citations.length === 1 ? "source" : "sources"}
-        </p>
-      )}
       <ThinkingBlock message={message} isStreaming={isStreaming} />
       {body}
-      {!isStreaming && isLatest && suggestion && (
+      {!isStreaming && offered && (
         <div className="border-t border-slate-200 pt-2 dark:border-zinc-800">
           <button
             type="button"
-            onClick={() => onFollowUp(suggestion.query)}
+            onClick={() => onFollowUp(offered.query)}
             disabled={isBusy}
             aria-label="Ask follow-up question"
             className="w-full cursor-pointer px-0.5 text-left text-sm leading-relaxed text-[#1d76bc] transition hover:text-[#2185d4] disabled:cursor-not-allowed disabled:opacity-50 dark:text-sky-300"
           >
-            {suggestion.text}
+            {offered.text}
           </button>
         </div>
       )}

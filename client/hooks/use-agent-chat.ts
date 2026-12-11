@@ -130,7 +130,10 @@ export function useAgentChat() {
           })),
         (token) => patch((item) => ({ ...item, reasoning: (item.reasoning ?? "") + token })),
         (citations) => patch((item) => ({ ...item, citations })),
-        setSuggestions,
+        (offered) => {
+          setSuggestions(offered);
+          patch((item) => ({ ...item, suggestion: offered[0] }));
+        },
         // Grounding withdrew the streamed answer: show the retraction and drop its sources.
         (text) => patch((item) => ({ ...item, content: text, citations: [] })),
       );

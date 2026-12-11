@@ -2,6 +2,7 @@
 
 import { ChevronDown, LogOut, Menu } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { useShowReasoning } from "@/lib/show-reasoning";
 import { ThemeToggle } from "./theme-toggle";
 
 export function Navbar({
@@ -17,6 +18,7 @@ export function Navbar({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
+  const [showReasoning, setShowReasoning] = useShowReasoning();
 
   useEffect(() => {
     const close = (event: PointerEvent) => {
@@ -50,6 +52,12 @@ export function Navbar({
             <div className="flex items-center justify-between px-3 py-2 text-sm text-slate-600 dark:text-zinc-300">
               <span>Theme</span>
               <ThemeToggle />
+            </div>
+            <div className="flex items-center justify-between px-3 py-2 text-sm text-slate-600 dark:text-zinc-300">
+              <span>Show reasoning</span>
+              <button type="button" role="switch" aria-checked={showReasoning} aria-label="Show reasoning" onClick={() => setShowReasoning(!showReasoning)} className={`relative h-5 w-9 rounded-full transition-colors ${showReasoning ? "bg-[#1d76bc]" : "bg-slate-300 dark:bg-zinc-700"}`}>
+                <span className={`absolute left-0.5 top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${showReasoning ? "translate-x-4" : ""}`} />
+              </button>
             </div>
             <button type="button" onClick={onLogout} className="flex w-full items-center gap-3 rounded-xl px-3 py-2 text-sm text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/30">
               <LogOut className="h-4 w-4" /> Sign out

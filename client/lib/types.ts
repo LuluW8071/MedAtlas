@@ -16,6 +16,8 @@ export type Message = {
   reasoning?: string;
   thinkingStartedAt?: number;
   thinkingMs?: number;
+  /** Follow-up offered after this answer; kept so earlier answers still show theirs. */
+  suggestion?: Suggestion;
 };
 
 /** Follow-up chip: `text` is the conversational label shown, `query` is the real question a click sends. */
