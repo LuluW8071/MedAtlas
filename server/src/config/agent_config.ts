@@ -6,6 +6,10 @@ const effort = (name: string, fallback: Effort): Effort => {
   const value = process.env[name]?.trim().toLowerCase();
   return value === 'none' || value === 'low' || value === 'medium' ? value : fallback;
 };
+const flag = (name: string, fallback: boolean) => {
+  const value = process.env[name]?.trim().toLowerCase();
+  return value === 'true' ? true : value === 'false' ? false : fallback;
+};
 const number = (name: string, fallback: number) => Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback;
 
 export const agentConfig = {
@@ -14,7 +18,8 @@ export const agentConfig = {
   /** Gemini Decisions groundedness check on each knowledge-base answer; needs GEMINI_API_KEYS. */
   grounding: { enabled: true },
   refiner: { enabled: true },
-  semanticCache: { enabled: true, threshold: 0.92 },
+  /** SEMANTIC_CACHE=false turns off the Redis semantic tier (reworded questions then always get a fresh answer); the exact-match Mongo cache stays on. */
+  semanticCache: { enabled: flag('SEMANTIC_CACHE', true), threshold: Math.min(number('SEMANTIC_CACHE_THRESHOLD', 0.92), 1) },
   /** Reasoning level per LLM node (REASONING_<NODE> overrides). Grounding and reranking use Gemini Decisions, not the chat LLM. Utility calls (history summary, cache rewrite, follow-ups) use "none". */
   reasoning: {
     router: effort('REASONING_ROUTER', 'medium'),
