@@ -51,7 +51,7 @@ export function matchTopicTitles(query: string, titles: string[], max = MAX_TOPI
     .map(({ title }) => title);
 }
 
-async function loadTitles(): Promise<string[]> {
+export async function loadTitles(): Promise<string[]> {
   if (cache && Date.now() - cache.loadedAt < CACHE_MS) return cache.titles;
 
   const raw = await (await getRedisClient()).get(topicsRedisKey);

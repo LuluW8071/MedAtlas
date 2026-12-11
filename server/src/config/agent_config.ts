@@ -1,3 +1,13 @@
+import 'dotenv/config';
+
+export type Effort = 'none' | 'low' | 'medium';
+
+const effort = (name: string, fallback: Effort): Effort => {
+  const value = process.env[name]?.trim().toLowerCase();
+  return value === 'none' || value === 'low' || value === 'medium' ? value : fallback;
+};
+const number = (name: string, fallback: number) => Number(process.env[name]) > 0 ? Number(process.env[name]) : fallback;
+
 export const agentConfig = {
   clarify: { enabled: true },
   followup: { enabled: true, count: 1 },
@@ -5,4 +15,21 @@ export const agentConfig = {
   grounding: { enabled: true },
   refiner: { enabled: true },
   semanticCache: { enabled: true, threshold: 0.92 },
+  /** Reasoning level per LLM node (REASONING_<NODE> overrides). Grounding and reranking use Gemini Decisions, not the chat LLM. Utility calls (history summary, cache rewrite, follow-ups) use "none". */
+  reasoning: {
+    router: effort('REASONING_ROUTER', 'medium'),
+    booking: effort('REASONING_BOOKING', 'low'),
+    clarify: effort('REASONING_CLARIFY', 'low'),
+    chitchat: effort('REASONING_CHITCHAT', 'none'),
+    generation: effort('REASONING_GENERATION', 'none'),
+  },
+  /** Local llama-server only: sampling and the completion cap per reasoning level (reasoning tokens count toward the cap). */
+  localLlm: {
+    temperature: Number(process.env.LOCAL_TEMPERATURE ?? 0) || 0,
+    maxTokens: {
+      none: number('LOCAL_MAX_TOKENS_NONE', 1536),
+      low: number('LOCAL_MAX_TOKENS_LOW', 2048),
+      medium: number('LOCAL_MAX_TOKENS_MEDIUM', 3072),
+    },
+  },
 } as const;

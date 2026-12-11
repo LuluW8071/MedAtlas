@@ -7,6 +7,9 @@ import { logger } from '../../config/logger.js';
 import { contextMessages } from '../context.js';
 import { routerModel } from '../model.js';
 import { loadPrompt } from '../prompt/prompt_loader.js';
+import { analyzeQuery, renderHints, repairSpelling } from '../query_hints.js';
+import { messageText } from '../message_text.js';
+import { loadTitles } from '../../service/topic_match.js';
 import type { AgentState } from '../state.js';
 import { routerShortcut } from './router_shortcuts.js';
 
@@ -46,6 +49,18 @@ async function decideRoute(system: string, state: AgentState, config: LangGraphR
   return parseLocalDecision(await streamLocalRoute(messages, config), latest);
 }
 
+let titleOverride: string[] | undefined;
+/** Eval hook: use this topic list instead of the Redis one. */
+export const useTopicTitles = (titles: string[] | undefined) => { titleOverride = titles; };
+
+async function hintsFor(state: AgentState) {
+  const titles = titleOverride ?? await loadTitles().catch(() => [] as string[]);
+  const humans = state.messages.filter(message => message.type === 'human').map(messageText);
+  const latest = analyzeQuery(humans.at(-1) ?? '', titles);
+  const earlier = [...new Set(humans.slice(-4, -1).flatMap(text => analyzeQuery(text, titles).topics.map(t => t.title)))];
+  return { latest, titles, prompt: renderHints(latest, earlier, humans.at(-1) ?? '') };
+}
+
 export async function routerNode(state: AgentState, config: LangGraphRunnableConfig) {
   // Deterministic shortcuts first, the LLM only when they do not apply.
   const shortcut = routerShortcut(state);
@@ -55,9 +70,15 @@ export async function routerNode(state: AgentState, config: LangGraphRunnableCon
   }
 
   const summary = state.historySummary ? `\n\nSummary of earlier conversation:\n${state.historySummary}` : '';
-  const decision = await decideRoute(`${await loadPrompt('router_node.md')}${summary}`, state, config);
-  logger.info(decision, 'router decision');
-  return { route: decision.route, query: decision.query, topicName: decision.topicName.trim(), followups: [], followupLabels: [] };
+  const hints = await hintsFor(state);
+  const decision = await decideRoute(`${await loadPrompt('router_node.md')}${summary}${hints.prompt}`, state, config);
+  // A metadata filter is applied only when exactly one title is spelled exactly in the message; otherwise the model's name stands.
+  const sure = decision.route === 'knowledge_base' ? hints.latest.sure : undefined;
+  logger.info({ ...decision, hintTopics: hints.latest.topics, sections: hints.latest.sections, sure }, 'router decision');
+  // Only a knowledge-base query is rewritten; every other route keeps the user's words exactly. Spelling of rare terms is restored after the rewrite.
+  const latestText = state.messages.filter(message => message.type === 'human').map(messageText).at(-1) ?? decision.query;
+  const query = decision.route === 'knowledge_base' ? repairSpelling(decision.query, state.messages.map(messageText).join(' '), hints.titles) : latestText;
+  return { route: decision.route, query, topicName: (sure ?? decision.topicName).trim(), followups: [], followupLabels: [] };
 }
 
 export function routeAfterRouter(state: AgentState, clarifyEnabled: boolean = agentConfig.clarify.enabled) {

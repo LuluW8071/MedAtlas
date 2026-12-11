@@ -16,9 +16,7 @@ const MIN_IMAGE_SIDE = 60;
 const RECURRING_PAGE_SHARE = 0.5;
 const MIN_RECURRING_PAGES = 5;
 const CLUSTER_GAP = 6;
-const LABEL_GAP = 45;
 const LABEL_MAX_CHARS = 40;
-const MAX_FRAME_AREA = 0.6;
 const IMAGE_SCALE = 2;
 
 
@@ -48,10 +46,8 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
     const textPage = doc.loadPage(number);
     const stext = textPage.toStructuredText('preserve-images');
     const images: mupdf.Image[] = [];
-    const vectors: Rect[] = [];
     stext.walk({
       onImageBlock: (_bbox, _transform, image) => void images.push(image),
-      onVector: bbox => void vectors.push(bbox),
     });
     const blocks = (JSON.parse(stext.asJSON()) as { blocks: Block[] }).blocks;
     const release = () => {
@@ -59,7 +55,7 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
       stext.destroy();
       textPage.destroy();
     };
-    return { blocks, images, vectors, release };
+    return { blocks, images, release };
   }
 
   const STATS_SAMPLE = 200;
@@ -116,7 +112,7 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
   const contains = (outer: Rect, inner: Rect, slack = 1) => outer[0] - slack <= inner[0] && outer[1] - slack <= inner[1] && outer[2] + slack >= inner[2] && outer[3] + slack >= inner[3];
   const toRect = (b: Block['bbox']): Rect => [b.x, b.y, b.x + b.w, b.y + b.h];
 
-  function figureRegions(blocks: Block[], images: mupdf.Image[], vectors: Rect[], page: Rect): Rect[] {
+  function figureRegions(blocks: Block[], images: mupdf.Image[], page: Rect): Rect[] {
     const tiles = blocks.filter(block => block.type === 'image').map((block, i) => ({ rect: toRect(block.bbox), image: images[i] })).filter(tile => tile.image);
     const clusters: { rect: Rect; signatures: string[] }[] = [];
     for (const tile of tiles) {
@@ -142,20 +138,8 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
         const overlap = Math.max(0, Math.min(rect[3], pageHeight * HEADER_BAND) - rect[1]) + Math.max(0, rect[3] - Math.max(rect[1], pageHeight * FOOTER_BAND));
         return overlap / height <= 0.5;
       })
-      .map(({ rect }) => {
-        const frame = vectors.filter(v => contains(v, rect, 2) && area(v) < area(page) * MAX_FRAME_AREA).sort((a, b) => area(a) - area(b))[0];
-        if (frame) return frame;
-        let region: Rect = [rect[0] - 4, rect[1] - 4, rect[2] + 4, rect[3] + 4];
-        for (let grown = true; grown; ) {
-          grown = false;
-          for (const label of labelRects) {
-            if (contains(region, label) || !touches(region, label, LABEL_GAP)) continue;
-            region = union(region, label);
-            grown = true;
-          }
-        }
-        return [region[0] - 8, region[1] - 8, region[2] + 8, region[3] + 8] as Rect;
-      });
+      // The picture plus only the short labels that overlap it: no frame, no neighbouring page text.
+      .map(({ rect }) => labelRects.filter(label => touches(rect, label, 12)).reduce(union, rect));
   }
 
   function renderRegion(page: mupdf.Page, region: Rect): Uint8Array {
@@ -225,11 +209,11 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
 
   for (const number of pages) {
     const loaded = data.get(number);
-    const { blocks, images, vectors, release } = loaded ?? pageData(number);
+    const { blocks, images, release } = loaded ?? pageData(number);
     const page = doc.loadPage(number);
     const bounds = page.getBounds() as Rect;
     const [, , , pageHeight] = bounds;
-    const regions = figureRegions(blocks, images, vectors, bounds);
+    const regions = figureRegions(blocks, images, bounds);
     const labels = regions.map(() => [] as string[]);
     const slots = new Map<number, number>();
 

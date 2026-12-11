@@ -1,11 +1,11 @@
 import { contextMessages } from '../context.js';
-import { chatModel } from '../model.js';
+import { clarifyModel } from '../model.js';
 import { loadPrompt } from '../prompt/prompt_loader.js';
 import type { AgentState } from '../state.js';
 
 /** Ask one short clarifying question; streams as a normal AI message and is never cached. */
 export async function clarifyNode(state: AgentState) {
-  const response = await chatModel.invoke([
+  const response = await clarifyModel.invoke([
     { role: 'system', content: await loadPrompt('clarify_node.md') },
     ...contextMessages(state),
   ]);
