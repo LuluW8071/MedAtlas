@@ -21,6 +21,8 @@ const EMPTY_ANSWER = 'I could not put together an answer to that. Could you reph
 
 const NO_EVIDENCE = 'I could not find reliable information on that. I can help with health questions, such as a condition, symptom, test or treatment, and with booking appointments.';
 
+const CLARIFY_ASSUMPTION = `\n\nTHIS QUESTION COULD MEAN MORE THAN ONE THING. The evidence covers one or two of those readings, so answer instead of asking. If it covers two, answer each under its own short bold label. If it covers one, open with a short clause naming that reading ("For gout: ..."). Then close with one short sentence, not a question, inviting the user to say if they meant something else.`;
+
 export async function refinerNode(state: AgentState) {
   logger.info('refiner node start');
   const { citations, retrievedContext } = state;
@@ -32,7 +34,7 @@ export async function refinerNode(state: AgentState) {
   // Figures already shown are removed from the evidence, so the writer never emits one that would vanish later.
   const evidence = dropSeenImages(retrievedContext, state.messages.filter(m => m.type === 'ai').map(messageText));
   const write = async () => cleanAnswer(messageText(await generationModel.invoke([
-    { role: 'system', content: await buildRefinerPrompt(evidence, state.query, state.guardrailNotice) },
+    { role: 'system', content: await buildRefinerPrompt(evidence, state.query, state.guardrailNotice) + (state.clarifyAssumption ? CLARIFY_ASSUMPTION : '') },
     ...contextMessages(state),
   ])));
   let refinedContext = agentConfig.refiner.enabled ? await write() : cleanAnswer(messageText(passthroughAnswer(citations)));

@@ -35,7 +35,7 @@ function buildGraph() {
     .addConditionalEdges('fast_cache_probe', routeAfterProbe, { hit: 'followup', truncate_history: 'truncate_history', router: 'router' })
     .addEdge('truncate_history', 'router')
     .addConditionalEdges('router', state => routeAfterRouter(state), ['chitchat', 'cache_lookup', 'booking', 'clarify'])
-    .addEdge('clarify', END)
+    .addConditionalEdges('clarify', state => state.route === 'knowledge_base' ? 'response_refiner' : END, ['response_refiner', END])
     .addEdge('chitchat', END)
     .addConditionalEdges('cache_lookup', state => routeAfterCache(state, 'retrieve'), {
       hit: 'followup',

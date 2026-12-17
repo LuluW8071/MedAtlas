@@ -34,7 +34,7 @@ export async function fastCacheProbeNode(state: AgentState) {
   const latest = messageText(humans.at(-1)!);
   return {
     firstTurn, route: '' as const, query: '', citations: [], retrievedContext: '', refinedContext: '',
-    grounding: '' as const, retraction: '', truncated: false, guardrailNotice: inspectUserInput(latest).notice,
+    grounding: '' as const, retraction: '', clarifyAssumption: false, truncated: false, guardrailNotice: inspectUserInput(latest).notice,
   };
 }
 

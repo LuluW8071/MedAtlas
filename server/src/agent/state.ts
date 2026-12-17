@@ -68,6 +68,11 @@ export const AgentState = Annotation.Root({
     reducer: (_, update) => update,
     default: () => '',
   }),
+  /** The router wanted to clarify but the search fit one or two readings: the writer answers and names which (clarify node). Never cached. */
+  clarifyAssumption: Annotation<boolean>({
+    reducer: (_, update) => update,
+    default: () => false,
+  }),
   guardrailNotice: Annotation<string>({
     reducer: (_, update) => update,
     default: () => '',
