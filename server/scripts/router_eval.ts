@@ -1,6 +1,6 @@
 /** Intent-router eval: runs the real routerNode (shortcuts + LLM) over eval/router_eval.cases.json. Run from server/: bun scripts/router_eval.ts [--runs 1] [--cat negation] [--out eval/router_eval.results.json]. Needs the router model reachable. */
 import 'dotenv/config';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { AIMessage, HumanMessage } from '@langchain/core/messages';
 
@@ -37,9 +37,12 @@ const messages = (c: Case) => [
 ];
 
 type Row = { cat: string; message: string; expected: string; got: string; query: string; routeOk: boolean; queryOk: boolean; ms: number };
-const rows: Row[] = [];
+const partialFile = `${flag('out', 'eval/router_eval.results.json')}.partial.json`;
+// Checkpoint: rows are saved every 10 cases; --resume skips the cases already in the partial file (shortcut: one run only).
+const rows: Row[] = argv.includes('--resume') && existsSync(partialFile) ? JSON.parse(readFileSync(partialFile, 'utf8')) : [];
+const doneKeys = new Set(rows.map(r => `${r.cat}\u0000${r.message}`));
 for (let r = 0; r < runs; r++) {
-  const queue = [...cases];
+  const queue = cases.filter(c => !doneKeys.has(`${c.cat}\u0000${c.message}`));
   await Promise.all(Array.from({ length: Number(flag('concurrency', '6')) }, async () => {
     for (let c = queue.shift(); c; c = queue.shift()) {
       const started = Date.now();
@@ -50,6 +53,7 @@ for (let r = 0; r < runs; r++) {
         const queryOk = c.route !== 'knowledge_base' || ((c.has ?? []).every(w => query.includes(w)) && !(c.not ?? []).some(w => query.includes(w)) && !(c.topicNot ?? []).includes((out.topicName ?? '').toLowerCase()));
         rows.push({ cat: c.cat, message: c.message, expected: c.route, got: out.route, query: out.query, routeOk: out.route === c.route, queryOk, ms: Date.now() - started });
         console.log(`PROGRESS ${rows.length}/${cases.length * runs}`);
+        if (rows.length % 10 === 0) writeFileSync(partialFile, JSON.stringify(rows));
       } catch (error) {
         rows.push({ cat: c.cat, message: c.message, expected: c.route, got: `ERROR ${String(error).slice(0, 60)}`, query: '', routeOk: false, queryOk: false, ms: Date.now() - started });
       }
