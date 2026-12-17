@@ -18,6 +18,8 @@ export type Message = {
   thinkingMs?: number;
   /** Follow-up offered after this answer; kept so earlier answers still show theirs. */
   suggestion?: Suggestion;
+  /** See more already used on this answer, and whether it found anything to add. */
+  seeMore?: "added" | "none";
 };
 
 /** Follow-up chip: `text` is the conversational label shown, `query` is the real question a click sends. */

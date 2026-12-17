@@ -11,6 +11,7 @@ import { shouldStartSummarizing } from '../agent/nodes/truncate_history.js';
 import type { RetrievedChunk } from './retrieve.js';
 import { rememberConversation } from './conversations.js';
 import { claimConversation } from './auth.js';
+import { seeMore } from './see_more.js';
 
 function contentText(content: BaseMessage['content']): string {
   if (typeof content === 'string') return content;
@@ -33,7 +34,7 @@ export const agentRoute: RequestHandler = async (request, response) => {
     return;
   }
 
-  const { message, threadId } = parsedRequest.data;
+  const { message, threadId, expand } = parsedRequest.data;
   const userId = response.locals.userId as string;
   try {
     if (!(await claimConversation(userId, threadId))) {
@@ -55,6 +56,18 @@ export const agentRoute: RequestHandler = async (request, response) => {
   try {
     const graph = await getAgentGraph();
     sendEvent(response, 'start', { threadId });
+    if (expand) {
+      const more = await seeMore(graph, threadId);
+      if (more) {
+        sendEvent(response, 'extend', { text: more.text });
+        sendEvent(response, 'done', { threadId, extension: more.text, citations: more.citations });
+      } else {
+        // No citations key: the client keeps the answer and sources it already shows.
+        sendEvent(response, 'done', { threadId, extension: '' });
+      }
+      response.end();
+      return;
+    }
 
     // Off-critical-path summary: starts now, read by the next turn's router, awaited after streaming.
     const prior = (await graph.getState({ configurable: { thread_id: threadId } })).values as {

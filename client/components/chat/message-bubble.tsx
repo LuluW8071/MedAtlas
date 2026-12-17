@@ -21,6 +21,7 @@ export function MessageBubble({
   onEdit,
   onRegenerate,
   onFollowUp,
+  onSeeMore,
   onOpenSource,
 }: {
   message: Message;
@@ -31,6 +32,7 @@ export function MessageBubble({
   onEdit: (text: string) => void;
   onRegenerate: () => void;
   onFollowUp: (question: string) => void;
+  onSeeMore: () => void;
   onOpenSource: (citations: Citation[], index: number) => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -84,6 +86,15 @@ export function MessageBubble({
     <div className="animate-slide-up w-full max-w-[90%] space-y-3">
       <ThinkingBlock message={message} isStreaming={isStreaming} />
       {body}
+      {!isStreaming && isLatest && citations.length > 0 && message.seeMore !== "added" && (
+        message.seeMore === "none" ? (
+          <p className="text-sm text-slate-400 dark:text-slate-500">No further details found.</p>
+        ) : (
+          <button type="button" onClick={onSeeMore} disabled={isBusy} className="cursor-pointer text-sm text-[#1d76bc] transition hover:text-[#2185d4] disabled:cursor-not-allowed disabled:opacity-50 dark:text-sky-300">
+            See more...
+          </button>
+        )
+      )}
       {!isStreaming && offered && (
         <div className="border-t border-slate-200 pt-2 dark:border-zinc-800">
           <button

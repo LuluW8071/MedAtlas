@@ -83,6 +83,7 @@ export const agentRequestSchema = z.object({
     example: '550e8400-e29b-41d4-a716-446655440000',
     description: 'Random UUID identifying conversation thread',
   }),
+  expand: z.boolean().optional().openapi({ description: 'See more: add new detail to the thread\'s last answer instead of asking a new question; `message` is ignored.' }),
 });
 
 export const authCredentialsSchema = z.object({

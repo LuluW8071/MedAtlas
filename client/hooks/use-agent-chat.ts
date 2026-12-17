@@ -16,6 +16,7 @@ async function readAgentStream(
   onCitations: (citations: Citation[]) => void,
   onSuggestions: (suggestions: Suggestion[]) => void,
   onReplace: (text: string) => void,
+  onExtend: (text: string) => void = () => {},
 ): Promise<void> {
   if (!response.body) throw new Error("Agent returned no response stream.");
 
@@ -49,6 +50,7 @@ async function readAgentStream(
         onToken(payload.token);
       }
       if (eventType === "replace" && payload.text) onReplace(payload.text);
+      if (eventType === "extend" && payload.text) onExtend(payload.text);
       if (eventType === "error") throw new Error(payload.error ?? "Agent could not answer.");
       if ((eventType === "sources" || eventType === "done") && payload.citations) {
         onCitations(payload.citations);
@@ -150,6 +152,49 @@ export function useAgentChat() {
     }
   }
 
+  /** See more: the server adds new detail to the thread's last answer; the text streams in as an `extend` event. */
+  async function seeMore(messageId: string) {
+    if (loading) return;
+    setError("");
+    setLoading(true);
+    const abort = new AbortController();
+    controller.current = abort;
+    const patch = (change: (item: Message) => Message) =>
+      setMessages((current) => current.map((item) => (item.id === messageId ? change(item) : item)));
+    let added = false;
+    try {
+      const response = await fetch(`${apiUrl}/agent/invoke`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message: "See more", threadId, expand: true }),
+        signal: abort.signal,
+      });
+      if (!response.ok) {
+        const data = (await response.json()) as { error?: string };
+        throw new Error(data.error ?? "Could not load more.");
+      }
+      await readAgentStream(
+        response,
+        () => {},
+        () => {},
+        (citations) => patch((item) => ({ ...item, citations })),
+        () => {},
+        () => {},
+        (text) => {
+          added = true;
+          patch((item) => ({ ...item, content: `${item.content.trimEnd()}\n\n${text}` }));
+        },
+      );
+      patch((item) => ({ ...item, seeMore: added ? "added" : "none" }));
+    } catch (requestError) {
+      if (!abort.signal.aborted) setError(requestError instanceof Error ? requestError.message : "Connection failed.");
+    } finally {
+      if (controller.current === abort) controller.current = null;
+      setLoading(false);
+    }
+  }
+
   function stop() {
     controller.current?.abort();
     void refreshConversations();
@@ -192,7 +237,7 @@ export function useAgentChat() {
 
   return {
     messages, input, setInput, loading, error, suggestions, threadId,
-    conversations, conversationsLoaded, refreshConversations, send, stop, editMessage, regenerate,
+    conversations, conversationsLoaded, refreshConversations, send, seeMore, stop, editMessage, regenerate,
     removeConversation, newChat, openConversation,
   };
 }

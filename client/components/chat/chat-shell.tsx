@@ -115,6 +115,7 @@ export function ChatShell({ email, conversationId, onLogout }: { email: string; 
                   onEdit={chat.editMessage}
                   onRegenerate={chat.regenerate}
                   onFollowUp={(question) => void chat.send(question)}
+                  onSeeMore={() => void chat.seeMore(message.id)}
                   onOpenSource={(sources, sourceIndex) => setPanel({ sources, index: sourceIndex })}
                 />
               ))}
