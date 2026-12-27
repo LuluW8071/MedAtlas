@@ -17,13 +17,15 @@ const ACKNOWLEDGEMENTS = new Set([
   'perfect', 'noted', 'fine', 'no', 'nope', 'nah', 'understood', 'makes sense',
 ]);
 
-const phrase = (text: string) => text.toLowerCase().replace(/[?!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
+export const GREETING_WORD = /^(?:h+i+|he+y+|he+l+o+|hola|namaste)$/;
+
+export const phrase = (text: string) => text.toLowerCase().replace(/[?!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
 
 export function isObviousChitchat(text: string): boolean {
   const normalized = phrase(text);
   if (!normalized) return false;
   const words = normalized.split(' ');
-  return words.every(word => CHITCHAT_WORDS.has(word)) || CHITCHAT_PHRASES.has(normalized) || ACKNOWLEDGEMENTS.has(normalized);
+  return words.every(word => CHITCHAT_WORDS.has(word) || GREETING_WORD.test(word)) || CHITCHAT_PHRASES.has(normalized) || ACKNOWLEDGEMENTS.has(normalized);
 }
 
 /** True when the assistant's last turn was a clarifying question, so a short reply ("no") is an answer, not small talk. */
