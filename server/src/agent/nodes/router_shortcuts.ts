@@ -1,4 +1,4 @@
-import type { BaseMessage } from '@langchain/core/messages';
+import type { AIMessage, BaseMessage } from '@langchain/core/messages';
 
 import { messageText } from '../message_text.js';
 import type { AgentState } from '../state.js';
@@ -45,11 +45,19 @@ export function isAppointmentFollowUp(messages: BaseMessage[], text: string): bo
   return previous?.type === 'ai' && APPOINTMENT_WORDS.test(messageText(previous)) && CHANGE_WORDS.test(text);
 }
 
+/** True when the assistant's last turn ran booking tools and the reply is a short statement, not a question ("yes go ahead", "can you save it again"). */
+export function isBookingFollowUp(messages: BaseMessage[], text: string): boolean {
+  const humans = messages.flatMap((message, i) => message.type === 'human' ? [i] : []);
+  if (humans.length < 2 || text.includes('?') || text.split(/\s+/).length > 8) return false;
+  if (/^(?:thanks|thank you|thx|cheers|bye|goodbye|good bye)\b/i.test(text)) return false;
+  return messages.slice(humans.at(-2)! + 1, humans.at(-1)).some(message => message.type === 'tool' || (message.type === 'ai' && ((message as AIMessage).tool_calls?.length ?? 0) > 0));
+}
+
 /** Router shortcuts: skip the router LLM for a follow-up click or whole-message small talk. */
 export function routerShortcut(state: AgentState): { route: 'knowledge_base' | 'chitchat' | 'appointment'; query: string } | null {
   const text = messageText(state.messages.filter(message => message.type === 'human').at(-1)!).trim();
   if (hasPendingClarification(state.messages)) return null;
   if (state.followups.includes(text)) return { route: 'knowledge_base', query: text };
-  if (isAppointmentFollowUp(state.messages, text)) return { route: 'appointment', query: text };
+  if (isAppointmentFollowUp(state.messages, text) || isBookingFollowUp(state.messages, text)) return { route: 'appointment', query: text };
   return isObviousChitchat(text) ? { route: 'chitchat', query: text } : null;
 }
