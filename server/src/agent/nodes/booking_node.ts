@@ -16,25 +16,38 @@ const MAX_STEPS = 6;
 const modelWithTools = bookingModel.bindTools(bookingTools, { parallel_tool_calls: false });
 const toolsByName: Record<string, StructuredToolInterface> = Object.fromEntries(bookingTools.map(tool => [tool.name, tool]));
 
-const TOOL_MARKUP = /<ifm\|tool_calls?>/;
+const TOOL_MARKUP = /<ifm\|tool_calls?>|<function\s+name=/;
 const DATE_KEYS = new Set(['date', 'appointmentdate', 'appointment_date', 'newdate', 'new_date']);
 const TIME_KEYS = new Set(['time', 'appointmenttime', 'appointment_time', 'newtime', 'new_time']);
 
-/** Local models sometimes print their native tool call as text; read it back into a real call. */
-function parseMarkupCall(text: string): { name: string; args: Record<string, unknown>; id: string; type: 'tool_call' } | undefined {
-  const rawName = text.match(/<ifm\|tool_call>\s*([\w-]+)/)?.[1]?.toLowerCase();
-  const tool = bookingTools.find(candidate => rawName && (candidate.name === rawName || candidate.name.startsWith(rawName.replace(/s$/, '').slice(0, 5))));
+type MarkupCall = { name: string; args: Record<string, unknown>; id: string; type: 'tool_call' };
+
+function toCall(rawName: string, pairs: Array<[string, string]>, index: number): MarkupCall | undefined {
+  const name = rawName.toLowerCase();
+  const tool = bookingTools.find(candidate => candidate.name === name || candidate.name.startsWith(name.replace(/s$/, '').slice(0, 5)));
   if (!tool) return undefined;
   const args: Record<string, unknown> = {};
   let date = '', time = '';
-  for (const [, key, value] of text.matchAll(/<ifm\|arg_key>\s*([\w-]+)\s*<\/ifm\|arg_key>\s*<ifm\|arg_value>([\s\S]*?)<\/ifm\|arg_value>/g)) {
+  for (const [key, value] of pairs) {
     const lower = key.toLowerCase();
     if (DATE_KEYS.has(lower)) date = value.trim();
     else if (TIME_KEYS.has(lower)) time = value.trim();
     else args[lower === 'startat' || lower === 'start_at' ? 'startAt' : key] = value.trim();
   }
   if (date && time && !args.startAt) args.startAt = `${date}T${time}`;
-  return { name: tool.name, args, id: `markup-${Date.now()}`, type: 'tool_call' };
+  return { name: tool.name, args, id: `markup-${Date.now()}-${index}`, type: 'tool_call' };
+}
+
+/** Local models sometimes print their native tool calls as text (<ifm|tool_call> or <function name="..."><param ...>, possibly several in one reply); read them back into real calls. */
+export function parseMarkupCalls(text: string): MarkupCall[] {
+  const ifmName = text.match(/<ifm\|tool_call>\s*([\w-]+)/)?.[1];
+  if (ifmName) {
+    const pairs = [...text.matchAll(/<ifm\|arg_key>\s*([\w-]+)\s*<\/ifm\|arg_key>\s*<ifm\|arg_value>([\s\S]*?)<\/ifm\|arg_value>/g)].map(m => [m[1]!, m[2]!] as [string, string]);
+    return [toCall(ifmName, pairs, 0)].filter((call): call is MarkupCall => !!call);
+  }
+  return [...text.matchAll(/<function\s+name="([\w-]+)"\s*>([\s\S]*?)<\/function>/g)]
+    .map((m, index) => toCall(m[1]!, [...m[2]!.matchAll(/<param\s+name="([\w-]+)"\s*>([\s\S]*?)<\/param>/g)].map(p => [p[1]!, p[2]!] as [string, string]), index))
+    .filter((call): call is MarkupCall => !!call);
 }
 
 function confirmedAppointmentContext(messages: AgentState['messages']): string {
@@ -114,10 +127,10 @@ export async function bookingNode(state: AgentState, config?: RunnableConfig) {
   for (let step = 0; step < MAX_STEPS; step += 1) {
     let response: AIMessage = await modelWithTools.invoke([{ role: 'system', content: systemPrompt }, ...history, ...turn]);
     if (!response.tool_calls?.length && TOOL_MARKUP.test(messageText(response))) {
-      const parsed = parseMarkupCall(messageText(response));
-      // Rebuild the AI turn with a real tool call so history and the tool result line up.
-      response = parsed
-        ? new AIMessage({ content: '', tool_calls: [parsed] })
+      const parsed = parseMarkupCalls(messageText(response));
+      // Rebuild the AI turn with real tool calls so history and the tool results line up.
+      response = parsed.length
+        ? new AIMessage({ content: '', tool_calls: parsed })
         : new AIMessage('Sorry, I could not process that. Could you tell me the details again?');
     }
     turn.push(response);
