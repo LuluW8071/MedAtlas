@@ -49,6 +49,16 @@ export const AgentState = Annotation.Root({
     reducer: (_, update) => update,
     default: () => [],
   }),
+  /** Topics the last answer cited; a clicked follow-up searches only these. */
+  followupTopics: Annotation<string[]>({
+    reducer: (_, update) => update,
+    default: () => [],
+  }),
+  /** Topic titles this turn's retrieval is limited to (set by the follow-up click shortcut, empty otherwise). */
+  scopeTopics: Annotation<string[]>({
+    reducer: (_, update) => update,
+    default: () => [],
+  }),
   firstTurn: Annotation<boolean>({
     reducer: (_, update) => update,
     default: () => false,

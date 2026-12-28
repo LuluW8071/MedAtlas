@@ -56,10 +56,12 @@ export function topicSections(citations: Array<{ topic: string; subheadings?: st
   return [...byTopic].map(([topic, sections]) => (sections.size ? `${topic} (sections: ${[...sections].join(', ')})` : topic)).join('\n');
 }
 
+export const citedTopics = (citations: Array<{ topic: string }>): string[] => [...new Set(citations.map(c => c.topic))];
+
 export async function followupNode(state: AgentState) {
   const { citations } = state;
   // Booking and clarification turns never suggest a topic question.
-  if (!agentConfig.followup.enabled || !citations.length || state.route === 'appointment' || state.route === 'clarify') return { followups: [], followupLabels: [] };
+  if (!agentConfig.followup.enabled || !citations.length || state.route === 'appointment' || state.route === 'clarify') return { followups: [], followupLabels: [], followupTopics: [] };
 
   try {
     const asked = state.messages.filter(m => m.type === 'human').map(messageText);
@@ -75,9 +77,9 @@ export async function followupNode(state: AgentState) {
       tags: ['langsmith:nostream'],
     });
     const items = parseFollowups(messageText(response), agentConfig.followup.count, asked);
-    return { followups: items.map(item => item.question), followupLabels: items.map(item => item.label) };
+    return { followups: items.map(item => item.question), followupLabels: items.map(item => item.label), followupTopics: citedTopics(citations) };
   } catch (error) {
     logger.warn({ err: error }, 'followup generation failed');
-    return { followups: [], followupLabels: [] };
+    return { followups: [], followupLabels: [], followupTopics: [] };
   }
 }

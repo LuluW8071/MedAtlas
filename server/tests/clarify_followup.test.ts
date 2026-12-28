@@ -78,7 +78,7 @@ test('followup node returns nothing on booking and clarify routes', async () => 
   const { followupNode } = await import('../src/agent/nodes/followup_node.js');
   for (const route of ['appointment', 'clarify']) {
     const out = await followupNode({ route, citations: [{ topic: 'Gout' }], messages: [], query: 'x', refinedContext: 'y' } as never);
-    assert.deepEqual(out, { followups: [], followupLabels: [] });
+    assert.deepEqual(out, { followups: [], followupLabels: [], followupTopics: [] });
   }
 });
 

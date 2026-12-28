@@ -33,7 +33,7 @@ export async function fastCacheProbeNode(state: AgentState) {
   // Per-turn reset (the router still reads last turn's followups for the click shortcut, so they stay).
   const latest = messageText(humans.at(-1)!);
   return {
-    firstTurn, route: '' as const, query: '', citations: [], retrievedContext: '', refinedContext: '',
+    firstTurn, route: '' as const, query: '', citations: [], scopeTopics: [], retrievedContext: '', refinedContext: '',
     grounding: '' as const, retraction: '', clarifyAssumption: false, truncated: false, guardrailNotice: inspectUserInput(latest).notice,
   };
 }

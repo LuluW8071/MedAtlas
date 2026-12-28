@@ -85,13 +85,17 @@ export async function retrieveChunks(
 
   const vector = await embedQuery(query);
   // Only a disease/treatment named by the user scopes the search; other questions stay unfiltered.
-  const topicTerms = filters.topic || !filters.topicName ? undefined : await matchTopics(filters.topicName);
+  const topicTerms = filters.topicTerms?.length ? filters.topicTerms : filters.topic || !filters.topicName ? undefined : await matchTopics(filters.topicName);
   let candidates = await hybridSearch(vector, query, env.retrieveTopK, { ...filters, topicTerms });
   // A wrong match must not hide the answer: retry unscoped when the scoped search finds nothing.
   if (!candidates.length && topicTerms?.length) {
     candidates = await hybridSearch(vector, query, env.retrieveTopK, { ...filters, topicTerms: undefined });
   }
-  const results = await rerank(query, candidates, limit);
+  let results = await rerank(query, candidates, limit);
+  if (!results.length && topicTerms?.length) {
+    candidates = await hybridSearch(vector, query, env.retrieveTopK, { ...filters, topicTerms: undefined });
+    results = await rerank(query, candidates, limit);
+  }
 
   logger.info({ candidates: candidates.length, returned: results.length }, 'retrieved knowledge-base chunks');
   return results;

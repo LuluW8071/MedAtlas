@@ -54,10 +54,10 @@ export function isBookingFollowUp(messages: BaseMessage[], text: string): boolea
 }
 
 /** Router shortcuts: skip the router LLM for a follow-up click or whole-message small talk. */
-export function routerShortcut(state: AgentState): { route: 'knowledge_base' | 'chitchat' | 'appointment'; query: string } | null {
+export function routerShortcut(state: AgentState): { route: 'knowledge_base' | 'chitchat' | 'appointment'; query: string; scopeTopics?: string[] } | null {
   const text = messageText(state.messages.filter(message => message.type === 'human').at(-1)!).trim();
   if (hasPendingClarification(state.messages)) return null;
-  if (state.followups.includes(text)) return { route: 'knowledge_base', query: text };
+  if (state.followups.includes(text)) return { route: 'knowledge_base', query: text, scopeTopics: state.followupTopics ?? [] };
   if (isAppointmentFollowUp(state.messages, text) || isBookingFollowUp(state.messages, text)) return { route: 'appointment', query: text };
   return isObviousChitchat(text) ? { route: 'chitchat', query: text } : null;
 }

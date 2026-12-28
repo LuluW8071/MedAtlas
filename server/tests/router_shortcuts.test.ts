@@ -25,7 +25,9 @@ test('a greeting followed by a real question is not chitchat', () => {
 test('an exact follow-up click skips the router LLM and goes to retrieval', () => {
   const followup = 'What causes strep throat?';
   const shortcut = routerShortcut(state([new HumanMessage('hi'), new AIMessage('Hello'), new HumanMessage(followup)], [followup]));
-  assert.deepEqual(shortcut, { route: 'knowledge_base', query: followup });
+  assert.deepEqual(shortcut, { route: 'knowledge_base', query: followup, scopeTopics: [] });
+  const scoped = routerShortcut({ ...state([new HumanMessage('hi'), new AIMessage('Hello'), new HumanMessage(followup)], [followup]), followupTopics: ['Strep Throat', 'Sore Throat'] } as AgentState);
+  assert.deepEqual(scoped?.scopeTopics, ['Strep Throat', 'Sore Throat']);
 });
 
 test('an edited follow-up still goes to the router LLM', () => {
