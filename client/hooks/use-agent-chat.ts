@@ -2,6 +2,7 @@
 
 import { useCallback, useRef, useState } from "react";
 import { apiUrl, type Citation, type Conversation, type Message, type Suggestion } from "@/lib/types";
+import { reasoningOn } from "@/lib/show-reasoning";
 
 export function makeId() {
   return typeof crypto !== "undefined" && crypto.randomUUID
@@ -17,6 +18,7 @@ async function readAgentStream(
   onSuggestions: (suggestions: Suggestion[]) => void,
   onReplace: (text: string) => void,
   onExtend: (text: string) => void = () => {},
+  onAnswered: () => void = () => {},
 ): Promise<void> {
   if (!response.body) throw new Error("Agent returned no response stream.");
 
@@ -49,6 +51,7 @@ async function readAgentStream(
         receivedToken = true;
         onToken(payload.token);
       }
+      if (eventType === "answered") onAnswered();
       if (eventType === "replace" && payload.text) onReplace(payload.text);
       if (eventType === "extend" && payload.text) onExtend(payload.text);
       if (eventType === "error") throw new Error(payload.error ?? "Agent could not answer.");
@@ -77,6 +80,14 @@ export function useAgentChat() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationsLoaded, setConversationsLoaded] = useState(false);
   const controller = useRef<AbortController | null>(null);
+  /** Settles when the last request closes. The UI is free once the text is written, but the next request must wait for the thread to be saved. */
+  const turn = useRef<Promise<void>>(Promise.resolve());
+  const beginTurn = () => {
+    const previous = turn.current;
+    let settle = () => {};
+    turn.current = new Promise<void>((resolve) => { settle = resolve; });
+    return { previous, settle };
+  };
 
   const refreshConversations = useCallback(async () => {
     try {
@@ -101,6 +112,8 @@ export function useAgentChat() {
     setLoading(true);
     const abort = new AbortController();
     controller.current = abort;
+    const { previous, settle } = beginTurn();
+    const isCurrent = () => controller.current === abort;
     const assistantId = makeId();
     const patch = (change: (item: Message) => Message) =>
       setMessages((current) => current.map((item) => (item.id === assistantId ? change(item) : item)));
@@ -111,11 +124,12 @@ export function useAgentChat() {
     ]);
 
     try {
+      await previous;
       const response = await fetch(`${apiUrl}/agent/invoke`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, threadId }),
+        body: JSON.stringify({ message, threadId, reasoning: reasoningOn() }),
         signal: abort.signal,
       });
       if (!response.ok) {
@@ -133,11 +147,13 @@ export function useAgentChat() {
         (token) => patch((item) => ({ ...item, reasoning: (item.reasoning ?? "") + token })),
         (citations) => patch((item) => ({ ...item, citations })),
         (offered) => {
-          setSuggestions(offered);
+          if (isCurrent()) setSuggestions(offered);
           patch((item) => ({ ...item, suggestion: offered[0] }));
         },
         // Grounding withdrew the streamed answer: show the retraction and drop its sources.
         (text) => patch((item) => ({ ...item, content: text, citations: [] })),
+        undefined,
+        () => { if (isCurrent()) setLoading(false); },
       );
       void refreshConversations();
     } catch (requestError) {
@@ -147,8 +163,11 @@ export function useAgentChat() {
       }
       setError(requestError instanceof Error ? requestError.message : "Connection failed.");
     } finally {
-      if (controller.current === abort) controller.current = null;
-      setLoading(false);
+      if (isCurrent()) {
+        controller.current = null;
+        setLoading(false);
+      }
+      settle();
     }
   }
 
@@ -159,10 +178,12 @@ export function useAgentChat() {
     setLoading(true);
     const abort = new AbortController();
     controller.current = abort;
+    const { previous, settle } = beginTurn();
     const patch = (change: (item: Message) => Message) =>
       setMessages((current) => current.map((item) => (item.id === messageId ? change(item) : item)));
     let added = false;
     try {
+      await previous;
       const response = await fetch(`${apiUrl}/agent/invoke`, {
         method: "POST",
         credentials: "include",
@@ -190,8 +211,11 @@ export function useAgentChat() {
     } catch (requestError) {
       if (!abort.signal.aborted) setError(requestError instanceof Error ? requestError.message : "Connection failed.");
     } finally {
-      if (controller.current === abort) controller.current = null;
-      setLoading(false);
+      if (controller.current === abort) {
+        controller.current = null;
+        setLoading(false);
+      }
+      settle();
     }
   }
 

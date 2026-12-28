@@ -3,14 +3,16 @@ import { useSyncExternalStore } from "react";
 const KEY = "medatlas:show-reasoning";
 const listeners = new Set<() => void>();
 
-/** Display of reasoning tokens; off unless the user turns it on (kept in this browser). */
+export const reasoningOn = () => localStorage.getItem(KEY) === "1";
+
+/** Ask the assistant to think first and show its thoughts; off unless the user turns it on (kept in this browser). */
 export function useShowReasoning() {
   const on = useSyncExternalStore(
     (listener) => {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    () => localStorage.getItem(KEY) === "1",
+    reasoningOn,
     () => false,
   );
   const set = (value: boolean) => {

@@ -12,7 +12,7 @@ const components: Components = {
     </a>
   ),
   table: ({ children }) => (
-    <div className="my-3 overflow-x-auto rounded-lg border border-slate-200 shadow-xs dark:border-zinc-800">
+    <div className="my-3 overflow-x-auto">
       <table>{children}</table>
     </div>
   ),
@@ -24,7 +24,7 @@ const components: Components = {
     return (
       <span className="my-3 block w-fit max-w-full">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={url} alt="" loading="lazy" onError={(event) => { event.currentTarget.parentElement?.setAttribute("hidden", ""); }} className="max-h-80 max-w-full rounded-lg border border-slate-200 bg-white object-contain dark:border-zinc-800" />
+        <img src={url} alt="" loading="lazy" onError={(event) => { event.currentTarget.parentElement?.setAttribute("hidden", ""); }} className="max-h-80 max-w-full rounded-xl bg-white object-contain" />
       </span>
     );
   },

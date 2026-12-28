@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { Navbar } from "@/components/navbar";
+import { CalendarClock, CalendarPlus, PanelLeft, Pill, SquarePen, Stethoscope } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { AxolotlMood } from "@/components/axolotl";
 import { useAgentChat } from "@/hooks/use-agent-chat";
 import type { Citation } from "@/lib/types";
 import { firstNameFromEmail } from "@/lib/chat/first-name";
@@ -10,23 +11,26 @@ import { ConversationHistory } from "./conversation-history";
 import { MessageBubble } from "./message-bubble";
 import { SourcePanel } from "./source-panel";
 
-const starterPrompts = [
-  { label: "Book an appointment", text: "I'd like to book an appointment." },
-  { label: "Reschedule or cancel", text: "I need to reschedule or cancel my appointment." },
-  { label: "Ask about a condition", text: "What are the common symptoms of diabetes?" },
+const starters = [
+  { icon: Stethoscope, label: "Symptoms", text: "What are the common symptoms of diabetes?" },
+  { icon: Pill, label: "Treatment", text: "How is gout treated?" },
+  { icon: CalendarPlus, label: "Book", text: "I'd like to book an appointment." },
+  { icon: CalendarClock, label: "Change", text: "I need to reschedule or cancel my appointment." },
 ];
 
-const chip =
-  "rounded-full border border-slate-200 bg-white px-4 py-2 text-sm text-slate-700 transition hover:border-[#1d76bc] hover:text-[#1d76bc] disabled:opacity-50 dark:border-zinc-700 dark:bg-[#1e1f20] dark:text-zinc-200 dark:hover:text-sky-300";
+const isDesktop = () => window.matchMedia("(min-width: 64rem)").matches;
+const headerButton = "rounded-lg p-2 text-muted hover:bg-sunken hover:text-ink pointer-coarse:p-3";
 
 export function ChatShell({ email, conversationId, onLogout }: { email: string; conversationId?: string; onLogout: () => void }) {
   const chat = useAgentChat();
   const { messages, loading, suggestions, refreshConversations } = chat;
   const [loadError, setLoadError] = useState(false);
   const firstName = firstNameFromEmail(email);
-  const [historyOpen, setHistoryOpen] = useState(false);
+  // Only rendered in the browser, after sign-in is confirmed, so reading the viewport here is safe.
+  const [sidebarOpen, setSidebarOpen] = useState(isDesktop);
   const [panel, setPanel] = useState<{ sources: Citation[]; index: number } | null>(null);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const followRef = useRef(true);
   const hasStarted = messages.length > 0;
   const lastAssistant = [...messages].reverse().find((item) => item.role === "assistant");
 
@@ -49,61 +53,73 @@ export function ChatShell({ email, conversationId, onLogout }: { email: string; 
     if (chat.messages.length > 0) window.history.replaceState(null, "", `/chat/${chat.threadId}`);
   }, [chat.messages.length, chat.threadId]);
 
-  useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  // Follow the answer as it streams, unless the reader has scrolled up. A new message always scrolls down.
+  useLayoutEffect(() => {
+    followRef.current = true;
+  }, [chat.threadId, messages.length]);
+  useLayoutEffect(() => {
+    const list = scrollRef.current;
+    if (list && followRef.current) list.scrollTop = list.scrollHeight;
   }, [messages, loading]);
+
+  const mood: AxolotlMood = chat.error || loadError ? "sad" : !loading ? "idle" : lastAssistant?.content ? "happy" : "thinking";
+  const title = hasStarted ? (conversations.find((item) => item.threadId === chat.threadId)?.title ?? messages[0].content) : undefined;
+  const closeDrawer = () => {
+    if (!isDesktop()) setSidebarOpen(false);
+  };
 
   const newChat = () => {
     setLoadError(false);
     window.history.replaceState(null, "", "/");
     chat.newChat();
     setPanel(null);
-    setHistoryOpen(false);
+    closeDrawer();
   };
 
   return (
-    <div className="relative flex h-dvh flex-col overflow-hidden bg-white dark:bg-black">
-      <Navbar email={email} onToggleHistory={() => setHistoryOpen((open) => !open)} onNewChat={newChat} onLogout={onLogout} />
+    <div className="flex h-dvh overflow-hidden">
       <ConversationHistory
-        open={historyOpen}
+        email={email}
+        open={sidebarOpen}
         loading={!conversationsLoaded}
-        conversations={chat.conversations}
+        conversations={conversations}
         activeId={chat.threadId}
         onDelete={chat.removeConversation}
-        onClose={() => setHistoryOpen(false)}
+        onClose={() => setSidebarOpen(false)}
         onNew={newChat}
+        onLogout={onLogout}
         onSelect={(conversation) => {
           setLoadError(false);
-          chat.openConversation(conversation);
+          openConversation(conversation);
           setPanel(null);
-          setHistoryOpen(false);
+          closeDrawer();
         }}
       />
-      <main className="relative z-10 flex min-h-0 flex-1" aria-label="Chat with MedAtlas">
-        <div className="relative mx-auto flex min-h-0 min-w-0 w-full max-w-[54rem] flex-1 flex-col animate-scale-in">
-          {!hasStarted && (
-            <div className="pointer-events-none absolute left-1/2 top-[45%] z-0 hidden h-[650px] w-[1100px] -translate-x-1/2 -translate-y-1/2 bg-[radial-gradient(ellipse_75%_65%_at_50%_50%,rgba(29,118,188,0.5)_0%,rgba(15,55,125,0.26)_42%,rgba(6,20,50,0.08)_60%,transparent_72%)] dark:block" />
+      <main className={`flex min-w-0 flex-1 flex-col overflow-hidden bg-surface lg:my-2 lg:mr-2 lg:rounded-xl lg:border lg:border-line ${sidebarOpen ? "" : "lg:ml-2"}`} aria-label="Chat with MedAtlas">
+        <header className={`flex h-12 shrink-0 items-center gap-1 px-2 ${hasStarted ? "border-b border-line" : ""}`}>
+          {!sidebarOpen && (
+            <button type="button" onClick={() => setSidebarOpen(true)} aria-label="Open sidebar" title="Open sidebar" className={headerButton}>
+              <PanelLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
           )}
-          {loadError && (
-            <div className="flex flex-1 flex-col items-center justify-center gap-4 px-4">
-              <p className="text-sm text-slate-600 dark:text-zinc-400">Could not load this chat. It may have been deleted.</p>
-              <button type="button" onClick={newChat} className="rounded-xl bg-[#1d76bc] px-4 py-2 text-sm font-medium text-white hover:bg-[#2185d4]">
-                Start new chat
-              </button>
-            </div>
+          <p className="min-w-0 flex-1 truncate px-2 text-sm font-medium">{title}</p>
+          {!sidebarOpen && (
+            <button type="button" onClick={newChat} aria-label="New chat" title="New chat" className={headerButton}>
+              <SquarePen className="h-4 w-4" aria-hidden="true" />
+            </button>
           )}
-          {linkLoading && !loadError && !hasStarted && (
-            <div aria-hidden="true" className="flex flex-1 flex-col overflow-hidden px-4 pt-12 pb-6">
-              <div className="ml-auto h-11 w-56 animate-pulse rounded-full bg-slate-200 dark:bg-zinc-800" />
-              <div className="mt-8 space-y-3">
-                {[92, 78, 64].map((width) => (
-                  <div key={width} className="h-4 animate-pulse rounded bg-slate-200 dark:bg-zinc-800" style={{ width: `${width}%` }} />
-                ))}
-              </div>
-            </div>
-          )}
-          {hasStarted && (
-            <div className="thin-scrollbar z-10 min-h-0 flex-1 space-y-6 overflow-y-auto px-4 pt-12 pb-6">
+        </header>
+        {hasStarted && (
+          <div
+            ref={scrollRef}
+            onScroll={(event) => {
+              const list = event.currentTarget;
+              followRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+            }}
+            // relative: keeps absolutely positioned children (sr-only labels) from stretching the page itself.
+            className="thin-scrollbar relative min-h-0 flex-1 overflow-y-auto px-4 sm:px-6"
+          >
+            <div className="mx-auto max-w-[43rem] space-y-9 pb-8 pt-8">
               {messages.map((message, index) => (
                 <MessageBubble
                   key={message.id}
@@ -119,37 +135,63 @@ export function ChatShell({ email, conversationId, onLogout }: { email: string; 
                   onOpenSource={(sources, sourceIndex) => setPanel({ sources, index: sourceIndex })}
                 />
               ))}
-              <div ref={bottomRef} />
             </div>
-          )}
-          <div
-            className={`relative z-20 flex flex-col items-center justify-center px-4 ${
-              hasStarted ? "shrink-0 pt-3 pb-8 sm:pb-12" : "flex-1 -translate-y-14 sm:-translate-y-20"
-            }`}
-          >
-            {!hasStarted && !loadError && !linkLoading && (
-              <>
-                <h1 className="mb-8 text-center text-2xl font-normal tracking-tight sm:text-3xl">{firstName ? `Hi ${firstName}, what can I help with?` : "What can I help with?"}</h1>
-                <div className="mb-6 flex flex-wrap justify-center gap-2">
-                  {starterPrompts.map((prompt) => (
-                    <button key={prompt.label} type="button" className={chip} disabled={loading} onClick={() => void chat.send(prompt.text)}>
-                      {prompt.label}
+          </div>
+        )}
+        {linkLoading && !loadError && !hasStarted && (
+          <div aria-hidden="true" className="mx-auto w-full max-w-[43rem] flex-1 px-4 pt-4 sm:px-6">
+            <div className="ml-auto h-11 w-56 animate-pulse rounded-2xl bg-sunken" />
+            <div className="mt-8 space-y-3">
+              {[92, 78, 64].map((width) => (
+                <div key={width} className="h-4 animate-pulse rounded bg-sunken" style={{ width: `${width}%` }} />
+              ))}
+            </div>
+          </div>
+        )}
+        <div className={`px-4 sm:px-6 ${hasStarted || linkLoading ? "shrink-0" : "thin-scrollbar min-h-0 flex-1 overflow-y-auto"}`}>
+          <div className={`mx-auto flex max-w-[43rem] flex-col ${hasStarted || linkLoading ? "pb-4" : "min-h-full justify-center pb-[10vh]"}`}>
+            {hasStarted || linkLoading ? (
+              <div className="flex min-h-13 items-center pr-28">
+                {chat.error && <p role="alert" className="py-2 text-sm text-danger">{chat.error}</p>}
+              </div>
+            ) : (
+              <div className="pb-7 pr-44 pt-12">
+                <h1 className="text-[1.625rem] font-semibold leading-tight tracking-[-0.02em] text-balance">
+                  {loadError ? "This chat isn’t available" : firstName ? `How can I help, ${firstName}?` : "How can I help?"}
+                </h1>
+                {loadError && <p className="mt-1.5 text-[15px] text-muted">It may have been deleted. You can start a new one below.</p>}
+              </div>
+            )}
+            <Composer
+              input={chat.input}
+              loading={loading}
+              mood={mood}
+              large={!hasStarted && !linkLoading}
+              onInputChange={chat.setInput}
+              onSend={() => {
+                setLoadError(false);
+                void chat.send();
+              }}
+              onStop={chat.stop}
+            />
+            {!hasStarted && chat.error && <p role="alert" className="mt-3 text-sm text-danger">{chat.error}</p>}
+            {!hasStarted && !linkLoading && !loadError && (
+              <ul className="mt-5" aria-label="Suggestions">
+                {starters.map(({ icon: Icon, label, text }) => (
+                  <li key={text}>
+                    <button type="button" onClick={() => void chat.send(text)} className="grid w-full grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-3 rounded-lg px-4 py-2.5 text-left text-sm hover:bg-sunken pointer-coarse:py-3.5 sm:grid-cols-[1rem_5.5rem_minmax(0,1fr)]">
+                      <Icon className="h-4 w-4 text-muted" aria-hidden="true" />
+                      <span className="hidden font-medium sm:block">{label}</span>
+                      <span className="sm:text-muted">{text}</span>
                     </button>
-                  ))}
-                </div>
-              </>
+                  </li>
+                ))}
+              </ul>
             )}
-            <Composer input={chat.input} loading={loading} onInputChange={chat.setInput} onSend={() => void chat.send()} onStop={chat.stop} />
-            {chat.error && (
-              <p role="alert" className="mt-3 text-sm text-rose-600 dark:text-rose-400">{chat.error}</p>
-            )}
-            <p className="mt-3 text-center text-xs text-slate-400 dark:text-zinc-500">
-              MedAtlas can make mistakes. Verify important clinical information.
-            </p>
           </div>
         </div>
-        {panel && <SourcePanel key={panel.sources.map((source) => source.id).join("|")} sources={panel.sources} focusIndex={panel.index} onClose={() => setPanel(null)} />}
       </main>
+      {panel && <SourcePanel key={panel.sources.map((source) => source.id).join("|")} sources={panel.sources} focusIndex={panel.index} onClose={() => setPanel(null)} />}
     </div>
   );
 }
