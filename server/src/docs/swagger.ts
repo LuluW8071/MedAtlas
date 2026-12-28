@@ -110,7 +110,7 @@ registry.registerPath({
       content: {
         'text/event-stream': {
           schema: z.string().openapi({
-            description: 'SSE events: start, reasoning (router thinking tokens), token, replace ({ text }: grounding withdrew the streamed answer, show this instead), sources, suggestions ({ text, query } items: text is the label shown, query is the question a click sends), done, or error. sources and done include retrieved citation chunks. suggestions ({ suggestions: string[] }) carries up to 3 follow-up questions; done also includes suggestions.',
+            description: 'SSE events: start, reasoning (router thinking tokens), token, answered (the text is complete; checks and follow-ups still run until done), replace ({ text }: grounding withdrew the streamed answer, show this instead), sources, suggestions ({ text, query } items: text is the label shown, query is the question a click sends), done, or error. sources and done include retrieved citation chunks. suggestions ({ suggestions: string[] }) carries up to 3 follow-up questions; done also includes suggestions.',
           }),
         },
       },

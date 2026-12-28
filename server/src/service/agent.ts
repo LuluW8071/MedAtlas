@@ -34,7 +34,7 @@ export const agentRoute: RequestHandler = async (request, response) => {
     return;
   }
 
-  const { message, threadId, expand } = parsedRequest.data;
+  const { message, threadId, expand, reasoning } = parsedRequest.data;
   const userId = response.locals.userId as string;
   try {
     if (!(await claimConversation(userId, threadId))) {
@@ -80,14 +80,23 @@ export const agentRoute: RequestHandler = async (request, response) => {
 
     const stream = await graph.stream(
       { messages: [new HumanMessage(message)] },
-      { configurable: { thread_id: threadId, userId }, streamMode: ['messages', 'custom'] },
+      { configurable: { thread_id: threadId, userId, reasoning }, streamMode: ['messages', 'custom', 'updates'] },
     );
     let streamedResponse = '';
+    let answered = false;
 
     for await (const [mode, data] of stream) {
       if (mode === 'custom') {
         const event = data as { type?: string; token?: string };
         if (event.type === 'reasoning' && event.token) sendEvent(response, 'reasoning', { token: event.token });
+        continue;
+      }
+      if (mode === 'updates') {
+        // First node to finish after text was streamed is the one that wrote it; grounding and follow-ups still run.
+        if (streamedResponse && !answered) {
+          answered = true;
+          sendEvent(response, 'answered', {});
+        }
         continue;
       }
       const [chunk, metadata] = data;

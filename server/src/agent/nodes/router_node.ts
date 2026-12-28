@@ -5,7 +5,7 @@ import { env } from '../../config/env.js';
 import { agentConfig } from '../../config/agent_config.js';
 import { logger } from '../../config/logger.js';
 import { contextMessages } from '../context.js';
-import { routerModel } from '../model.js';
+import { reasoningRouterModel, routerModel } from '../model.js';
 import { loadPrompt } from '../prompt/prompt_loader.js';
 import { analyzeQuery, renderHints, repairSpelling } from '../query_hints.js';
 import { messageText } from '../message_text.js';
@@ -34,7 +34,8 @@ function parseLocalDecision(text: string, latest: string): z.infer<typeof routeS
 /** Local router: stream the model so its reasoning tokens reach the client as custom `reasoning` events. */
 async function streamLocalRoute(messages: Parameters<typeof routerModel.invoke>[0], config: LangGraphRunnableConfig) {
   let text = '';
-  for await (const chunk of await routerModel.stream(messages, { tags: ['langsmith:nostream'] })) {
+  const model = config.configurable?.reasoning ? reasoningRouterModel : routerModel;
+  for await (const chunk of await model.stream(messages, { tags: ['langsmith:nostream'] })) {
     const thought = chunk.additional_kwargs.reasoning_content;
     if (typeof thought === 'string' && thought) config.writer?.({ type: 'reasoning', token: thought });
     if (typeof chunk.content === 'string') text += chunk.content;

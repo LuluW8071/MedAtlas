@@ -30,6 +30,8 @@ function createModel(effort: Effort) {
 
 const { reasoning } = agentConfig;
 export const routerModel = createModel(reasoning.router);
+/** Router for a turn whose user asked to see reasoning: always thinks, even when REASONING_ROUTER is none. */
+export const reasoningRouterModel = createModel(reasoning.router === 'none' ? 'low' : reasoning.router);
 export const bookingModel = createModel(reasoning.booking);
 export const clarifyModel = createModel(reasoning.clarify);
 export const chitchatModel = createModel(reasoning.chitchat);

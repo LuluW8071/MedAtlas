@@ -84,6 +84,7 @@ export const agentRequestSchema = z.object({
     description: 'Random UUID identifying conversation thread',
   }),
   expand: z.boolean().optional().openapi({ description: 'See more: add new detail to the thread\'s last answer instead of asking a new question; `message` is ignored.' }),
+  reasoning: z.boolean().optional().openapi({ description: 'Think before routing and stream the thoughts as `reasoning` events, even when REASONING_ROUTER is none. Slower; local model only.' }),
 });
 
 export const authCredentialsSchema = z.object({
