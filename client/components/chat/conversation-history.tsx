@@ -1,13 +1,17 @@
 "use client";
 
-import { MessageCircle, Search, SquarePen, Trash2 } from "lucide-react";
+import { PanelLeft, Search, SquarePen, Trash2 } from "lucide-react";
+import Image from "next/image";
 import { useState } from "react";
-import { getHistoryGroup, HISTORY_GROUPS } from "@/lib/chat/history-groups";
+import mark from "@/app/icon.svg";
+import { AccountMenu } from "@/components/account-menu";
+import { formatWhen, getHistoryGroup, HISTORY_GROUPS } from "@/lib/chat/history-groups";
 import type { Conversation } from "@/lib/types";
 import { DeleteChatDialog } from "./delete-chat-dialog";
 import { HistorySkeleton } from "./history-skeleton";
 
 export function ConversationHistory({
+  email,
   open,
   loading,
   conversations,
@@ -16,7 +20,9 @@ export function ConversationHistory({
   onNew,
   onDelete,
   onClose,
+  onLogout,
 }: {
+  email: string;
   open: boolean;
   loading: boolean;
   conversations: Conversation[];
@@ -25,9 +31,9 @@ export function ConversationHistory({
   onNew: () => void;
   onDelete: (threadId: string) => Promise<void>;
   onClose: () => void;
+  onLogout: () => void;
 }) {
   const [search, setSearch] = useState("");
-  const [searchOpen, setSearchOpen] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Conversation | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -56,60 +62,45 @@ export function ConversationHistory({
 
   return (
     <>
-      {open && <button type="button" aria-label="Close history" onClick={onClose} className="fixed inset-0 z-30 bg-slate-950/20" />}
+      {open && <button type="button" aria-label="Close sidebar" onClick={onClose} className="fixed inset-0 z-30 bg-black/40 lg:hidden" />}
       <aside
-        aria-label="Conversation history"
+        aria-label="Chats"
         inert={!open}
-        className={`fixed inset-y-0 left-0 z-40 flex w-[min(320px,calc(100vw-1rem))] flex-col border-r border-slate-200 bg-white py-5 pl-4 pr-0 shadow-2xl transition-transform duration-300 ease-out dark:border-zinc-800 dark:bg-zinc-950 ${open ? "translate-x-0" : "-translate-x-full"}`}
+        className={`fixed inset-y-0 left-0 z-40 flex w-[min(16.5rem,calc(100vw-3rem))] shrink-0 flex-col bg-page transition-transform duration-300 ease-out lg:static lg:transition-none ${open ? "translate-x-0" : "-translate-x-full lg:hidden"}`}
       >
-        <div className="mb-6 flex min-h-10 items-center justify-between gap-2 px-2">
-          <h2 className="rounded-lg p-2 text-slate-700 dark:text-slate-200" title="Chat history">
-            <MessageCircle className="h-5 w-5" aria-hidden="true" />
-            <span className="sr-only">Chat history</span>
-          </h2>
-          <div className="flex shrink-0 items-center gap-1">
-            <button type="button" onClick={onNew} aria-label="New chat" title="New chat" className="rounded-lg p-2 text-slate-600 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100">
-              <SquarePen className="h-[18px] w-[18px]" aria-hidden="true" />
-            </button>
-            <button type="button" onClick={() => setSearchOpen((value) => !value)} aria-label="Search chats" aria-expanded={searchOpen} title="Search chats" className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 dark:text-zinc-400 dark:hover:bg-zinc-800">
-              <Search className="h-4 w-4" aria-hidden="true" />
-            </button>
-          </div>
+        <div className="flex h-14 shrink-0 items-center gap-2.5 pl-4 pr-2">
+          <Image src={mark} alt="" width={22} height={22} />
+          <span className="flex-1 text-[15px] font-semibold tracking-tight">MedAtlas</span>
+          <button type="button" onClick={onClose} aria-label="Close sidebar" title="Close sidebar" className="rounded-lg p-2.5 text-muted hover:bg-ink/5 hover:text-ink">
+            <PanelLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
-        <div className={`shrink-0 overflow-hidden transition-all duration-300 ease-in-out ${searchOpen ? "mb-5 max-h-16 translate-y-0 opacity-100" : "pointer-events-none mb-0 max-h-0 -translate-y-2 opacity-0"}`}>
-          <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search chats"
-            aria-label="Search chats"
-            disabled={!searchOpen}
-            className="h-10 w-full rounded-xl border border-transparent bg-slate-100 px-3 text-sm outline-none transition focus:border-[#1d76bc] focus:ring-2 focus:ring-[#1d76bc]/20 dark:bg-zinc-900 dark:focus:border-sky-400"
-          />
+        <div className="shrink-0 space-y-0.5 px-2 pb-2 text-sm">
+          <button type="button" onClick={onNew} className="flex h-9 pointer-coarse:h-11 w-full items-center gap-3 rounded-lg px-2.5 font-medium hover:bg-ink/5">
+            <SquarePen className="h-4 w-4 shrink-0" aria-hidden="true" /> New chat
+          </button>
+          <label className="flex h-9 pointer-coarse:h-11 cursor-text items-center gap-3 rounded-lg px-2.5 hover:bg-ink/5 focus-within:bg-ink/5">
+            <Search className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+            <input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search chats" aria-label="Search chats" className="min-w-0 flex-1 bg-transparent outline-none placeholder:text-ink" />
+          </label>
         </div>
-        <div className="thin-scrollbar min-h-0 flex-1 space-y-1 overflow-y-auto">
-          {loading && <HistorySkeleton count={7} />}
+        <nav aria-label="Chat history" className="thin-scrollbar relative min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+          {loading && <div className="pt-3"><HistorySkeleton /></div>}
           {!loading && visible.length === 0 && (
-            <p className="whitespace-nowrap px-3 py-2 text-xs text-slate-500">{search ? "No matching chats." : "No conversations yet."}</p>
+            <p className="px-2.5 pt-4 text-sm leading-relaxed text-muted">{search ? `No chats match “${search}”.` : "Your chats will be kept here."}</p>
           )}
           {groups.map((group) => (
-            <section key={group.label} aria-labelledby={`history-${group.label}`}>
-              <h3 id={`history-${group.label}`} className="mb-2 mt-5 px-3 text-[11px] font-semibold uppercase tracking-wider text-[#1d76bc] first:mt-2 dark:text-sky-300">
-                {group.label}
-              </h3>
+            <section key={group.label} aria-labelledby={`history-${group.label}`} className="pt-4">
+              <h3 id={`history-${group.label}`} className="px-2.5 pb-1 text-xs font-medium text-muted">{group.label}</h3>
               {group.items.map((conversation) => {
                 const active = conversation.threadId === activeId;
                 return (
-                  <div
-                    key={conversation.threadId}
-                    className={`group flex h-11 w-full items-center rounded-xl text-sm transition-colors ${
-                      active
-                        ? "bg-[#d9ebf9] font-semibold text-[#1d76bc] ring-1 ring-inset ring-[#1d76bc]/15 dark:bg-[#1d76bc]/35 dark:text-sky-300 dark:ring-sky-300/20"
-                        : "text-slate-600 hover:bg-[#e9f3fc] hover:text-[#1d76bc] dark:text-zinc-400 dark:hover:bg-[#1d76bc]/15 dark:hover:text-sky-300"
-                    }`}
-                  >
-                    <button type="button" onClick={() => onSelect(conversation)} aria-current={active ? "page" : undefined} title={conversation.title} className="min-w-0 flex-1 truncate rounded-xl px-3 py-2 text-left">
-                      {conversation.title}
+                  <div key={conversation.threadId} className={`group relative mb-0.5 rounded-lg ${active ? "bg-surface shadow-[0_0_0_1px_var(--line),0_1px_2px_rgb(0_0_0/0.05)]" : "hover:bg-ink/5"}`}>
+                    <button type="button" onClick={() => onSelect(conversation)} aria-current={active ? "page" : undefined} title={conversation.title} className="flex h-9 w-full items-center gap-2 rounded-lg px-2.5 text-left pointer-coarse:h-11 pointer-coarse:pr-12">
+                      <span className={`min-w-0 flex-1 truncate text-sm ${active ? "font-semibold" : ""}`}>{conversation.title}</span>
+                      <span className="shrink-0 text-xs tabular-nums text-muted group-focus-within:opacity-0 group-hover:opacity-0 pointer-coarse:opacity-100!">{formatWhen(conversation.updatedAt)}</span>
                     </button>
+                    {/* Takes the place of the time on hover or focus; always shown on touch. */}
                     <button
                       type="button"
                       onClick={() => {
@@ -118,7 +109,7 @@ export function ConversationHistory({
                       }}
                       aria-label={`Delete ${conversation.title}`}
                       title="Delete chat"
-                      className="mr-1 shrink-0 rounded-lg p-2 text-slate-400 transition hover:bg-rose-100 hover:text-rose-600 group-focus-within:opacity-100 group-hover:opacity-100 dark:text-zinc-500 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 [@media(hover:hover)]:opacity-0"
+                      className="absolute right-1 top-1 grid h-7 w-7 place-items-center rounded-md text-muted opacity-0 hover:bg-danger-soft hover:text-danger group-focus-within:opacity-100 group-hover:opacity-100 pointer-coarse:inset-y-0 pointer-coarse:right-0 pointer-coarse:h-full pointer-coarse:w-11 pointer-coarse:opacity-100"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -127,6 +118,9 @@ export function ConversationHistory({
               })}
             </section>
           ))}
+        </nav>
+        <div className="shrink-0 p-2">
+          <AccountMenu email={email} onLogout={onLogout} />
         </div>
       </aside>
       {deleteTarget && <DeleteChatDialog target={deleteTarget} deleting={deleting} error={deleteError} onCancel={() => setDeleteTarget(null)} onConfirm={() => void confirmDelete()} />}
