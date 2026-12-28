@@ -17,8 +17,8 @@ const GREEN = PALETTE[1];
 
 function Card({ title, children, className = "" }: { title: string; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`rounded-2xl border border-slate-200 bg-white p-5 dark:border-zinc-800 dark:bg-zinc-950 ${className}`}>
-      <h2 className="mb-3 text-sm font-semibold text-slate-700 dark:text-zinc-200">{title}</h2>
+    <section className={`rounded-xl border border-line bg-surface p-5 ${className}`}>
+      <h2 className="mb-3 text-sm font-semibold text-ink">{title}</h2>
       {children}
     </section>
   );
@@ -26,24 +26,24 @@ function Card({ title, children, className = "" }: { title: string; children: Re
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-zinc-800 dark:bg-zinc-950">
-      <div className="text-xs uppercase tracking-wide text-slate-500 dark:text-zinc-400">{label}</div>
+    <div className="rounded-xl border border-line bg-surface p-4">
+      <div className="text-sm text-muted">{label}</div>
       <div className="mt-1 text-2xl font-bold tabular-nums">{value}</div>
-      {sub && <div className="mt-0.5 text-xs text-slate-500 dark:text-zinc-400">{sub}</div>}
+      {sub && <div className="mt-0.5 text-xs text-muted">{sub}</div>}
     </div>
   );
 }
 
 function AggregateTable({ rows, k }: { rows: [string, Aggregate][]; k: K }) {
   return (
-    <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-zinc-800">
+    <div className="overflow-x-auto rounded-xl border border-line">
       <table className="w-full text-left text-sm">
-        <thead className="bg-slate-100/80 text-xs uppercase tracking-wide text-slate-500 dark:bg-zinc-900 dark:text-zinc-400">
+        <thead className="bg-sunken text-sm text-muted">
           <tr><th className="px-3 py-2">Group</th><th className="px-3 py-2 text-right">n</th><th className="px-3 py-2 text-right">Recall@{k}</th><th className="px-3 py-2 text-right">MRR@{k}</th><th className="px-3 py-2 text-right">Hit@{k}</th></tr>
         </thead>
         <tbody>
           {rows.map(([name, agg]) => (
-            <tr key={name} className="border-t border-slate-200 dark:border-zinc-800">
+            <tr key={name} className="border-t border-line">
               <td className="max-w-[18rem] truncate px-3 py-2" title={name}>{name}</td>
               <td className="px-3 py-2 text-right tabular-nums">{agg.n}</td>
               <td className="px-3 py-2 text-right tabular-nums">{pct(agg.recall[k])}</td>
@@ -143,11 +143,11 @@ export function EvalDashboard() {
 
   return (
     <div className="min-h-screen">
-      <header className="sticky top-0 z-30 border-b border-slate-200/60 bg-white/75 backdrop-blur-md dark:border-zinc-800/60 dark:bg-black/65">
+      <header className="sticky top-0 z-30 border-b border-line bg-page">
         <div className="mx-auto flex h-16 max-w-[88rem] items-center justify-between gap-4 px-4">
-          <Link href="/" className="text-lg font-bold tracking-tight">Med<span className="text-[#1d76bc]">Atlas</span> <span className="ml-1 text-sm font-medium text-slate-500 dark:text-zinc-400">Retrieval evaluation</span></Link>
+          <Link href="/" className="text-lg font-bold tracking-tight">MedAtlas <span className="ml-1 text-sm font-medium text-muted">Retrieval evaluation</span></Link>
           <div className="flex items-center gap-2">
-            {results && <button type="button" onClick={exportReport} className="flex items-center gap-1.5 rounded-xl bg-[#1d76bc] px-3 py-2 text-sm font-medium text-white hover:opacity-90"><Download className="h-4 w-4" />Export report JSON</button>}
+            {results && <button type="button" onClick={exportReport} className="flex items-center gap-1.5 rounded-xl bg-ink px-3 py-2 text-sm font-medium text-page hover:bg-ink/85"><Download className="h-4 w-4" />Export report JSON</button>}
             <ThemeToggle />
           </div>
         </div>
@@ -158,37 +158,37 @@ export function EvalDashboard() {
           onDragOver={event => { event.preventDefault(); setDragging(true); }}
           onDragLeave={() => setDragging(false)}
           onDrop={event => { event.preventDefault(); setDragging(false); const file = event.dataTransfer.files[0]; if (file) void load(file); }}
-          className={`flex flex-wrap items-center gap-4 rounded-2xl border-2 border-dashed p-5 transition-colors ${dragging ? "border-[#1d76bc] bg-[#1d76bc]/5" : "border-slate-300 dark:border-zinc-700"}`}
+          className={`flex flex-wrap items-center gap-4 rounded-xl border-2 border-dashed p-5 transition-colors ${dragging ? "border-accent bg-accent/5" : "border-line"}`}
         >
-          <FileJson className="h-8 w-8 text-[#1d76bc]" />
+          <FileJson className="h-8 w-8 text-accent" />
           <div className="min-w-0 flex-1">
             <div className="font-medium">{fileName || "Upload an evaluation results JSON"}</div>
-            <div className="text-sm text-slate-500 dark:text-zinc-400">Drop the file here or choose it. Everything is computed in your browser from the per-query results; nothing is uploaded.</div>
+            <div className="text-sm text-muted">Drop the file here or choose it. Everything is computed in your browser from the per-query results; nothing is uploaded.</div>
           </div>
           <input ref={input} type="file" accept="application/json,.json" hidden onChange={event => { const file = event.target.files?.[0]; if (file) void load(file); event.target.value = ""; }} />
-          <button type="button" onClick={() => input.current?.click()} className="flex items-center gap-2 rounded-xl border border-slate-300 px-4 py-2 text-sm font-medium hover:bg-slate-100 dark:border-zinc-700 dark:hover:bg-zinc-800"><Upload className="h-4 w-4" />Choose file</button>
+          <button type="button" onClick={() => input.current?.click()} className="flex items-center gap-2 rounded-xl border border-line px-4 py-2 text-sm font-medium hover:bg-sunken"><Upload className="h-4 w-4" />Choose file</button>
         </div>
 
         {errors.length > 0 && (
-          <div className="rounded-2xl border border-red-500/40 bg-red-500/10 p-4 text-sm">
+          <div className="rounded-xl border border-red-500/40 bg-red-500/10 p-4 text-sm">
             <div className="mb-1 flex items-center gap-2 font-semibold text-red-700 dark:text-red-300"><AlertTriangle className="h-4 w-4" />Validation failed</div>
             <ul className="list-disc space-y-0.5 pl-5">{errors.map(message => <li key={message}>{message}</li>)}</ul>
           </div>
         )}
-        {results && warnings.length > 0 && <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm"><ul className="list-disc space-y-0.5 pl-5">{warnings.map(message => <li key={message}>{message}</li>)}</ul></div>}
+        {results && warnings.length > 0 && <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm"><ul className="list-disc space-y-0.5 pl-5">{warnings.map(message => <li key={message}>{message}</li>)}</ul></div>}
 
         {!results && errors.length === 0 && (
-          <div className="rounded-2xl border border-slate-200 p-10 text-center text-slate-500 dark:border-zinc-800 dark:text-zinc-400">
-            No report loaded. Generate one with <code className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-zinc-800">bun scripts/eval_run.ts</code> in <code className="rounded bg-slate-100 px-1.5 py-0.5 dark:bg-zinc-800">server/</code> and upload the results file.
+          <div className="rounded-xl border border-line p-10 text-center text-muted">
+            No report loaded. Generate one with <code className="rounded bg-sunken px-1.5 py-0.5">bun scripts/eval_run.ts</code> in <code className="rounded bg-sunken px-1.5 py-0.5">server/</code> and upload the results file.
           </div>
         )}
 
         {results && (
           <>
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-slate-500 dark:text-zinc-400">
-              <span>Dataset <b className="text-slate-700 dark:text-zinc-200">{results.datasetVersion}</b></span>
-              <span>Pipeline <b className="text-slate-700 dark:text-zinc-200">{results.config.pipeline}</b></span>
-              <span>Collection <b className="text-slate-700 dark:text-zinc-200">{results.config.collection}</b></span>
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 text-sm text-muted">
+              <span>Dataset <b className="text-ink">{results.datasetVersion}</b></span>
+              <span>Pipeline <b className="text-ink">{results.config.pipeline}</b></span>
+              <span>Collection <b className="text-ink">{results.config.collection}</b></span>
               <span>Generated {new Date(results.generatedAt).toLocaleString()}</span>
               <span className={mismatches ? "text-amber-600" : "text-emerald-600"}>{mismatches ? `${mismatches} queries differ from stored metrics (recomputed values shown)` : "Metrics verified against per-query results"}</span>
             </div>
@@ -216,8 +216,8 @@ export function EvalDashboard() {
             </div>
 
             <div className="flex items-center gap-2 text-sm">
-              <span className="text-slate-500 dark:text-zinc-400">Breakdowns at</span>
-              {KS.map(value => <button key={value} type="button" onClick={() => setK(value)} className={`rounded-lg px-3 py-1 font-medium ${k === value ? "bg-[#1d76bc] text-white" : "bg-slate-100 hover:bg-slate-200 dark:bg-zinc-800 dark:hover:bg-zinc-700"}`}>K = {value}</button>)}
+              <span className="text-muted">Breakdowns at</span>
+              {KS.map(value => <button key={value} type="button" onClick={() => setK(value)} className={`rounded-lg px-3 py-1 font-medium ${k === value ? "bg-ink text-page" : "bg-sunken hover:bg-sunken"}`}>K = {value}</button>)}
             </div>
 
             <div className="grid gap-6 lg:grid-cols-2">
@@ -256,14 +256,14 @@ export function EvalDashboard() {
             </Card>
 
             <Card title={`Retrieval gaps: ${failures.length} failed queries`}>
-              {failures.length === 0 ? <p className="text-sm text-slate-500">Every query found all of its ground-truth chunks in the top 10.</p> : (
+              {failures.length === 0 ? <p className="text-sm text-muted">Every query found all of its ground-truth chunks in the top 10.</p> : (
                 <ul className="thin-scrollbar max-h-72 space-y-1.5 overflow-y-auto text-sm">
                   {failures.map(item => (
                     <li key={item.q.id}>
-                      <button type="button" onClick={() => setOpen(item)} className="w-full rounded-lg px-3 py-2 text-left hover:bg-slate-100 dark:hover:bg-zinc-900">
+                      <button type="button" onClick={() => setOpen(item)} className="w-full rounded-lg px-3 py-2 text-left hover:bg-sunken">
                         <span className="mr-2 rounded-full bg-red-500/15 px-2 py-0.5 text-xs text-red-700 dark:text-red-300">{item.failure?.replace("_", " ")}</span>
                         {item.q.query}
-                        <span className="ml-2 text-xs text-slate-400">{item.q.difficulty} · {item.q.topic}</span>
+                        <span className="ml-2 text-xs text-muted">{item.q.difficulty} · {item.q.topic}</span>
                       </button>
                     </li>
                   ))}

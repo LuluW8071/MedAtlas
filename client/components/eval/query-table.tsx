@@ -37,7 +37,7 @@ export function applyFilters(items: ScoredQuery[], f: Filters): ScoredQuery[] {
 }
 
 export function FilterBar({ filters, onChange, options }: { filters: Filters; onChange: (next: Filters) => void; options: { difficulties: string[]; categories: string[]; documents: string[] } }) {
-  const select = "rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-sm dark:border-zinc-700 dark:bg-zinc-900";
+  const select = "rounded-lg border border-line bg-surface px-2.5 py-1.5 text-sm";
   const set = (patch: Partial<Filters>) => onChange({ ...filters, ...patch });
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -61,7 +61,7 @@ export function FilterBar({ filters, onChange, options }: { filters: Filters; on
         <option value="partial">Partial</option>
         <option value="miss">Miss</option>
       </select>
-      <button type="button" onClick={() => onChange(emptyFilters)} className="rounded-lg px-2.5 py-1.5 text-sm text-[#1d76bc] hover:bg-slate-100 dark:text-sky-300 dark:hover:bg-zinc-800">Reset</button>
+      <button type="button" onClick={() => onChange(emptyFilters)} className="rounded-lg px-2.5 py-1.5 text-sm text-accent hover:bg-sunken">Reset</button>
     </div>
   );
 }
@@ -80,20 +80,20 @@ export function QueryTable({ items, onOpen }: { items: ScoredQuery[]; onOpen: (i
 
   return (
     <div>
-      <div className="mb-2 flex items-center justify-between text-sm text-slate-500 dark:text-zinc-400">
+      <div className="mb-2 flex items-center justify-between text-sm text-muted">
         <span>{items.length} queries</span>
         <label className="flex items-center gap-2">
           Sort
-          <select value={sort} onChange={event => setSort(event.target.value as typeof sort)} className="rounded-lg border border-slate-200 bg-white px-2 py-1 dark:border-zinc-700 dark:bg-zinc-900">
+          <select value={sort} onChange={event => setSort(event.target.value as typeof sort)} className="rounded-lg border border-line bg-surface px-2 py-1">
             <option value="order">Dataset order</option>
             <option value="rank">Worst first rank</option>
             <option value="recall">Lowest Recall@10</option>
           </select>
         </label>
       </div>
-      <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-zinc-800">
+      <div className="overflow-x-auto rounded-xl border border-line">
         <table className="w-full min-w-[860px] text-left text-sm">
-          <thead className="bg-slate-100/80 text-xs uppercase tracking-wide text-slate-500 dark:bg-zinc-900 dark:text-zinc-400">
+          <thead className="bg-sunken text-sm text-muted">
             <tr>
               <th className="px-3 py-2">Query</th>
               <th className="px-3 py-2">Difficulty</th>
@@ -108,8 +108,8 @@ export function QueryTable({ items, onOpen }: { items: ScoredQuery[]; onOpen: (i
           </thead>
           <tbody>
             {view.map(item => (
-              <tr key={item.q.id} onClick={() => onOpen(item)} className="cursor-pointer border-t border-slate-200 hover:bg-slate-50 dark:border-zinc-800 dark:hover:bg-zinc-900/60">
-                <td className="max-w-[26rem] px-3 py-2"><div className="line-clamp-2">{item.q.query}</div><div className="text-xs text-slate-400">{item.q.id}</div></td>
+              <tr key={item.q.id} onClick={() => onOpen(item)} className="cursor-pointer border-t border-line hover:bg-sunken">
+                <td className="max-w-[26rem] px-3 py-2"><div className="line-clamp-2">{item.q.query}</div><div className="text-xs text-muted">{item.q.id}</div></td>
                 <td className="px-3 py-2">{item.q.difficulty}</td>
                 <td className="px-3 py-2">{item.q.category}</td>
                 <td className="max-w-[12rem] truncate px-3 py-2" title={item.q.topic}>{item.q.topic}{item.q.chunkIds.length > 1 ? ` +${item.q.chunkIds.length - 1}` : ""}</td>
@@ -120,14 +120,14 @@ export function QueryTable({ items, onOpen }: { items: ScoredQuery[]; onOpen: (i
                 <td className="px-3 py-2 text-center"><span className={`rounded-full px-2 py-0.5 text-xs font-medium ${STATUS_STYLE[item.status]}`}>{item.status}</span></td>
               </tr>
             ))}
-            {view.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-slate-500">No queries match these filters.</td></tr>}
+            {view.length === 0 && <tr><td colSpan={9} className="px-3 py-8 text-center text-muted">No queries match these filters.</td></tr>}
           </tbody>
         </table>
       </div>
       <div className="mt-3 flex items-center justify-end gap-2 text-sm">
-        <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)} className="rounded-lg border border-slate-200 p-1.5 disabled:opacity-40 dark:border-zinc-700"><ChevronLeft className="h-4 w-4" /></button>
+        <button type="button" disabled={page === 0} onClick={() => setPage(page - 1)} className="rounded-lg border border-line p-1.5 disabled:opacity-40"><ChevronLeft className="h-4 w-4" /></button>
         <span className="tabular-nums">{page + 1} / {pages}</span>
-        <button type="button" disabled={page >= pages - 1} onClick={() => setPage(page + 1)} className="rounded-lg border border-slate-200 p-1.5 disabled:opacity-40 dark:border-zinc-700"><ChevronRight className="h-4 w-4" /></button>
+        <button type="button" disabled={page >= pages - 1} onClick={() => setPage(page + 1)} className="rounded-lg border border-line p-1.5 disabled:opacity-40"><ChevronRight className="h-4 w-4" /></button>
       </div>
     </div>
   );
@@ -144,24 +144,24 @@ export function QueryDrawer({ item, onClose }: { item: ScoredQuery; onClose: () 
   const pagesOf = (start: number | null, end?: number | null) => (start === null ? "–" : end && end !== start ? `${start}–${end}` : `${start}`);
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-black/40" onClick={onClose}>
-      <aside onClick={event => event.stopPropagation()} className="animate-source-from-right thin-scrollbar h-full w-full max-w-3xl overflow-y-auto bg-white p-6 shadow-2xl dark:bg-zinc-950">
+      <aside onClick={event => event.stopPropagation()} className="animate-source-from-right thin-scrollbar h-full w-full max-w-3xl overflow-y-auto bg-surface p-6 shadow-2xl">
         <div className="mb-4 flex items-start justify-between gap-4">
           <div>
-            <div className="text-xs text-slate-400">{q.id} · {q.difficulty} · {q.category}</div>
+            <div className="text-xs text-muted">{q.id} · {q.difficulty} · {q.category}</div>
             <h2 className="mt-1 text-lg font-semibold">{q.query}</h2>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 hover:bg-slate-100 dark:hover:bg-zinc-800"><X className="h-5 w-5" /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-1.5 hover:bg-sunken"><X className="h-5 w-5" /></button>
         </div>
 
         <div className="mb-5 flex flex-wrap gap-2 text-xs">
           <span className={`rounded-full px-2.5 py-1 font-medium ${STATUS_STYLE[item.status]}`}>{item.status}{item.failure ? ` · ${item.failure.replace("_", " ")}` : ""}</span>
-          {[1, 3, 5, 10].map(k => <span key={k} className="rounded-full bg-slate-100 px-2.5 py-1 dark:bg-zinc-800">R@{k} {(item.recall[k as 1] * 100).toFixed(0)}% · MRR {item.mrr[k as 1].toFixed(2)}</span>)}
+          {[1, 3, 5, 10].map(k => <span key={k} className="rounded-full bg-sunken px-2.5 py-1">R@{k} {(item.recall[k as 1] * 100).toFixed(0)}% · MRR {item.mrr[k as 1].toFixed(2)}</span>)}
         </div>
 
         <section className="mb-5">
           <h3 className="mb-1 text-sm font-semibold">Expected answer</h3>
-          <p className="text-sm text-slate-700 dark:text-zinc-300">{q.answer}</p>
-          {q.evidence.map(ev => <blockquote key={ev.chunkId} className="mt-2 border-l-2 border-[#1d76bc] pl-3 text-xs italic text-slate-600 dark:text-zinc-400">“{ev.quote}”</blockquote>)}
+          <p className="text-sm text-ink">{q.answer}</p>
+          {q.evidence.map(ev => <blockquote key={ev.chunkId} className="mt-2 border-l-2 border-accent pl-3 text-xs italic text-muted">“{ev.quote}”</blockquote>)}
         </section>
 
         <section className="mb-5">
@@ -173,8 +173,8 @@ export function QueryDrawer({ item, onClose }: { item: ScoredQuery; onClose: () 
                   <span className="font-medium">{chunk.topic} · {chunk.subheadings.join(", ")}</span>
                   <span>{chunk.rank ? `retrieved at rank ${chunk.rank}` : "not in top 15"} · pp. {pagesOf(chunk.pageStart, chunk.pageEnd)}</span>
                 </div>
-                <div className="mt-0.5 font-mono text-[10px] text-slate-400">{chunk.chunkId}</div>
-                <p className="mt-1.5 text-slate-600 dark:text-zinc-400">{chunk.snippet}</p>
+                <div className="mt-0.5 font-mono text-[10px] text-muted">{chunk.chunkId}</div>
+                <p className="mt-1.5 text-muted">{chunk.snippet}</p>
               </div>
             ))}
           </div>
@@ -184,13 +184,13 @@ export function QueryDrawer({ item, onClose }: { item: ScoredQuery; onClose: () 
           <h3 className="mb-2 text-sm font-semibold">Retrieved results</h3>
           <ol className="space-y-2">
             {q.retrieved.map(hit => (
-              <li key={hit.chunkId} className={`rounded-xl border p-3 text-sm ${hit.relevant ? "border-emerald-500/50 bg-emerald-500/10" : "border-slate-200 dark:border-zinc-800"}`}>
+              <li key={hit.chunkId} className={`rounded-xl border p-3 text-sm ${hit.relevant ? "border-emerald-500/50 bg-emerald-500/10" : "border-line"}`}>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-medium">#{hit.rank} {hit.topic} · {hit.subheadings.join(", ")}</span>
                   <span className="tabular-nums">{hit.relevant ? "✓ relevant · " : ""}score {hit.score.toFixed(3)}{hit.pageStart !== null ? ` · p. ${hit.pageStart}` : ""}</span>
                 </div>
-                <div className="mt-0.5 font-mono text-[10px] text-slate-400">{hit.chunkId}</div>
-                <p className="mt-1.5 line-clamp-3 text-slate-600 dark:text-zinc-400">{hit.snippet}</p>
+                <div className="mt-0.5 font-mono text-[10px] text-muted">{hit.chunkId}</div>
+                <p className="mt-1.5 line-clamp-3 text-muted">{hit.snippet}</p>
               </li>
             ))}
           </ol>
