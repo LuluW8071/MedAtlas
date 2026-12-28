@@ -47,7 +47,7 @@ export function ThemeToggle() {
 		<button
 			type="button"
 			onClick={toggle}
-			className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-zinc-800 dark:hover:text-slate-100"
+			className="rounded-lg p-2.5 text-muted hover:bg-sunken hover:text-ink"
 			aria-label="Toggle theme"
 		>
 			{resolvedTheme === "dark" ? (
