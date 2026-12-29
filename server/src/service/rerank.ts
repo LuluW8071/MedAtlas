@@ -4,7 +4,7 @@ import { decisions, estimateTokens } from './gemini_decisions.js';
 import { stripStopWords } from './strip_stopwords.js';
 import type { RetrievedChunk } from './retrieve.js';
 
-const RELEVANCE_LEVELS = [
+export const RELEVANCE_LEVELS = [
   'Unrelated: does not address the question.',
   'Same general topic but does not help answer the question.',
   'Partly answers the question or gives only background.',
@@ -17,7 +17,7 @@ async function geminiScores(query: string, candidates: RetrievedChunk[]): Promis
     instructions: `Question: ${query}\n\nPassage (topic: ${chunk.topic}):\n${stripStopWords(chunk.text)}\n\nHow well does this passage answer the question?`,
     criteria: RELEVANCE_LEVELS,
   }]));
-  const answers = await decisions<{ score: number }>(query, questions, estimateTokens(JSON.stringify(questions)) + estimateTokens(query));
+  const answers = await decisions<{ score: number }>(query, questions, estimateTokens(JSON.stringify(questions)) + estimateTokens(query), undefined, 'gemini-decision-2');
   return candidates.map((_, i) => answers[`c${i}`].score);
 }
 

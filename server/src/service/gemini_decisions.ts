@@ -11,6 +11,7 @@ interface KeyUsage { key: string; calls: Array<{ at: number; tokens: number }>; 
 let keyUsage: KeyUsage[] = [];
 let activeKey = 0;
 
+export const DECISION_MODEL = 'gemini-decision-1';
 export const estimateTokens = (text: string) => Math.ceil(text.length / 4);
 const windowOf = (usage: KeyUsage, now: number) => {
   usage.calls = usage.calls.filter(call => now - call.at < MINUTE_MS);
@@ -42,7 +43,9 @@ async function pickKey(tokens: number): Promise<KeyUsage> {
   }
 }
 
-export async function decisions<Answer>(input: string, questions: Record<string, unknown>, tokens: number, onUsage?: (inputTokens: number) => void): Promise<Record<string, Answer>> {
+export const rotateKey = () => { activeKey = (activeKey + 1) % Math.max(env.geminiApiKeys.length, 1); };
+
+export async function decisions<Answer>(input: string, questions: Record<string, unknown>, tokens: number, onUsage?: (inputTokens: number) => void, model = DECISION_MODEL): Promise<Record<string, Answer>> {
   let lastError: unknown;
   for (let attempt = 0; attempt < Math.max(env.geminiApiKeys.length, 1) * 2; attempt++) {
     const usage = await pickKey(tokens);
@@ -54,7 +57,7 @@ export async function decisions<Answer>(input: string, questions: Record<string,
       const response = await fetch('https://generativelanguage.googleapis.com/v1beta/decisions', {
         method: 'POST',
         headers: { 'x-goog-api-key': usage.key, 'content-type': 'application/json' },
-        body: JSON.stringify({ model: 'gemini-decision-1', input, questions }),
+        body: JSON.stringify({ model, input, questions }),
         signal: AbortSignal.timeout(30_000),
       });
       if (response.status === 429) usage.cooldownUntil = Date.now() + MINUTE_MS;
