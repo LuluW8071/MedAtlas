@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { agentConfig } from '../src/config/agent_config.js';
 import { acceptSemanticHit, cosineFromRedis, hasNegation, keyToUuid, semanticLookup, type SemanticDeps } from '../src/service/answer_cache.js';
+
+Object.assign(agentConfig.semanticCache as object, { enabled: true, threshold: 0.92 });
 
 const payload = (over: Record<string, unknown> = {}) => ({ answer: 'a', citations: [], ...over });
 const deps = (over: Partial<SemanticDeps> = {}): SemanticDeps => ({
@@ -47,4 +50,15 @@ test('redis score -> cosine, and uuid', () => {
   assert.equal(cosineFromRedis(1), 1);
   assert.equal(cosineFromRedis(0.5), 0);
   assert.match(keyToUuid('a'.repeat(64)), /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/);
+});
+
+test('SEMANTIC_CACHE=false disables the semantic tier', async () => {
+  const cache = agentConfig.semanticCache as { enabled: boolean };
+  cache.enabled = false;
+  try {
+    assert.equal(await semanticLookup('flu symptoms', 3, deps()), null);
+  } finally {
+    cache.enabled = true;
+  }
+  assert.deepEqual(await semanticLookup('flu symptoms', 3, deps()), { answer: 'a', citations: [] });
 });

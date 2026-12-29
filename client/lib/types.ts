@@ -12,13 +12,13 @@ export type Message = {
   role: "user" | "assistant";
   content: string;
   citations?: Citation[];
-  /** Router reasoning tokens streamed before the answer; live only, not persisted. */
   reasoning?: string;
   thinkingStartedAt?: number;
   thinkingMs?: number;
+  suggestion?: Suggestion;
+  seeMore?: "added" | "none";
 };
 
-/** Follow-up chip: `text` is the conversational label shown, `query` is the real question a click sends. */
 export type Suggestion = { text: string; query: string };
 
 export type Conversation = {

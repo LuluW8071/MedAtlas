@@ -1,4 +1,3 @@
-/** Extract markdown, figures and page-aware section metadata from a PDF with MuPDF (the engine behind PyMuPDF). */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 
 import * as mupdf from 'mupdf';
@@ -16,27 +15,22 @@ const MIN_IMAGE_SIDE = 60;
 const RECURRING_PAGE_SHARE = 0.5;
 const MIN_RECURRING_PAGES = 5;
 const CLUSTER_GAP = 6;
-const LABEL_GAP = 45;
 const LABEL_MAX_CHARS = 40;
-const MAX_FRAME_AREA = 0.6;
+const LABEL_OVERLAP = 0.1;
 const IMAGE_SCALE = 2;
 
 
 export interface PdfSection { topic: string; heading: string; pageStart: number; pageEnd: number }
 export interface PdfExtraction { markdown: string; sections: PdfSection[]; pageCount: number; pages: number; images: number }
 export interface PdfExtractOptions {
-  /** First page to read, 0-based. */
   start?: number;
-  /** Number of pages to read; default is all. */
   count?: number;
-  /** Directory for extracted figures; omitted means figures are linked but not saved. */
   imagesDir?: string;
   onProgress?: (done: number, total: number) => void;
 }
 
 const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve));
 
-/** Pages are read one at a time with a yield in between, so a long book does not freeze the server. */
 export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions = {}): Promise<PdfExtraction> {
   const imagesDir = options.imagesDir;
   const doc = mupdf.Document.openDocument(buffer, 'application/pdf');
@@ -48,10 +42,8 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
     const textPage = doc.loadPage(number);
     const stext = textPage.toStructuredText('preserve-images');
     const images: mupdf.Image[] = [];
-    const vectors: Rect[] = [];
     stext.walk({
       onImageBlock: (_bbox, _transform, image) => void images.push(image),
-      onVector: bbox => void vectors.push(bbox),
     });
     const blocks = (JSON.parse(stext.asJSON()) as { blocks: Block[] }).blocks;
     const release = () => {
@@ -59,7 +51,7 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
       stext.destroy();
       textPage.destroy();
     };
-    return { blocks, images, vectors, release };
+    return { blocks, images, release };
   }
 
   const STATS_SAMPLE = 200;
@@ -114,9 +106,13 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
   const union = (a: Rect, b: Rect): Rect => [Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[2], b[2]), Math.max(a[3], b[3])];
   const touches = (a: Rect, b: Rect, gap: number) => a[0] - gap <= b[2] && b[0] - gap <= a[2] && a[1] - gap <= b[3] && b[1] - gap <= a[3];
   const contains = (outer: Rect, inner: Rect, slack = 1) => outer[0] - slack <= inner[0] && outer[1] - slack <= inner[1] && outer[2] + slack >= inner[2] && outer[3] + slack >= inner[3];
+  const mostlyOver = (picture: Rect, label: Rect) => {
+    const shared: Rect = [Math.max(picture[0], label[0]), Math.max(picture[1], label[1]), Math.min(picture[2], label[2]), Math.min(picture[3], label[3])];
+    return area(label) > 0 && area(shared) / area(label) >= LABEL_OVERLAP;
+  };
   const toRect = (b: Block['bbox']): Rect => [b.x, b.y, b.x + b.w, b.y + b.h];
 
-  function figureRegions(blocks: Block[], images: mupdf.Image[], vectors: Rect[], page: Rect): Rect[] {
+  function figureRegions(blocks: Block[], images: mupdf.Image[], page: Rect): Rect[] {
     const tiles = blocks.filter(block => block.type === 'image').map((block, i) => ({ rect: toRect(block.bbox), image: images[i] })).filter(tile => tile.image);
     const clusters: { rect: Rect; signatures: string[] }[] = [];
     for (const tile of tiles) {
@@ -142,20 +138,7 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
         const overlap = Math.max(0, Math.min(rect[3], pageHeight * HEADER_BAND) - rect[1]) + Math.max(0, rect[3] - Math.max(rect[1], pageHeight * FOOTER_BAND));
         return overlap / height <= 0.5;
       })
-      .map(({ rect }) => {
-        const frame = vectors.filter(v => contains(v, rect, 2) && area(v) < area(page) * MAX_FRAME_AREA).sort((a, b) => area(a) - area(b))[0];
-        if (frame) return frame;
-        let region: Rect = [rect[0] - 4, rect[1] - 4, rect[2] + 4, rect[3] + 4];
-        for (let grown = true; grown; ) {
-          grown = false;
-          for (const label of labelRects) {
-            if (contains(region, label) || !touches(region, label, LABEL_GAP)) continue;
-            region = union(region, label);
-            grown = true;
-          }
-        }
-        return [region[0] - 8, region[1] - 8, region[2] + 8, region[3] + 8] as Rect;
-      });
+      .map(({ rect }) => labelRects.filter(label => mostlyOver(rect, label)).reduce(union, rect));
   }
 
   function renderRegion(page: mupdf.Page, region: Rect): Uint8Array {
@@ -225,11 +208,11 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
 
   for (const number of pages) {
     const loaded = data.get(number);
-    const { blocks, images, vectors, release } = loaded ?? pageData(number);
+    const { blocks, images, release } = loaded ?? pageData(number);
     const page = doc.loadPage(number);
     const bounds = page.getBounds() as Rect;
     const [, , , pageHeight] = bounds;
-    const regions = figureRegions(blocks, images, vectors, bounds);
+    const regions = figureRegions(blocks, images, bounds);
     const labels = regions.map(() => [] as string[]);
     const slots = new Map<number, number>();
 

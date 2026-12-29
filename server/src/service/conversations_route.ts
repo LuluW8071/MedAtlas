@@ -1,5 +1,6 @@
 import type { RequestHandler } from 'express';
 
+import { isSmallTalk } from '../agent/chitchat_replies.js';
 import { getAgentGraph } from '../agent/graph.js';
 import { deleteConversationRecord, listConversationIds } from './conversations.js';
 
@@ -19,6 +20,11 @@ function normalizeMessages(threadId: string, rawMessages: Array<{ type: string; 
     .filter((message): message is { id: string; role: 'user' | 'assistant'; content: string } => Boolean(message.role && message.content));
 }
 
+export function conversationTitle(messages: Array<{ role: string; content: string }>, fallback: string) {
+  const asked = messages.filter(message => message.role === 'user').map(message => message.content.trim());
+  return (asked.find(text => !isSmallTalk(text)) ?? asked[0] ?? fallback).slice(0, 80);
+}
+
 export const conversationsRoute: RequestHandler = async (request, response) => {
   const userId = response.locals.userId as string;
 
@@ -29,7 +35,7 @@ export const conversationsRoute: RequestHandler = async (request, response) => {
       const state = await graph.getState({ configurable: { thread_id: conversation.threadId } });
       const stateMessages = state.values.messages as Array<{ type: string; content: unknown }>;
       const messages = normalizeMessages(conversation.threadId, stateMessages);
-      return { ...conversation, messages };
+      return { ...conversation, title: conversationTitle(messages, conversation.title), messages };
     }));
 
     response.json({ conversations });

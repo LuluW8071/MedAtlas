@@ -1,4 +1,4 @@
-export const HISTORY_GROUPS = ["Today", "Yesterday", "Previous 7 Days", "Previous 30 Days", "Older"] as const;
+export const HISTORY_GROUPS = ["Today", "Yesterday", "Last 7 days", "Last 30 days", "Older"] as const;
 
 export type HistoryGroup = (typeof HISTORY_GROUPS)[number];
 
@@ -7,7 +7,14 @@ export function getHistoryGroup(updatedAt: number): HistoryGroup {
   const days = Math.floor((startOfToday - new Date(updatedAt).setHours(0, 0, 0, 0)) / (24 * 60 * 60 * 1000));
   if (days <= 0) return "Today";
   if (days === 1) return "Yesterday";
-  if (days <= 7) return "Previous 7 Days";
-  if (days <= 30) return "Previous 30 Days";
+  if (days <= 7) return "Last 7 days";
+  if (days <= 30) return "Last 30 days";
   return "Older";
+}
+
+export function formatWhen(updatedAt: number): string {
+  const group = getHistoryGroup(updatedAt);
+  const options: Intl.DateTimeFormatOptions =
+    group === "Today" || group === "Yesterday" ? { hour: "numeric", minute: "2-digit" } : group === "Last 7 days" ? { weekday: "short" } : { month: "short", day: "numeric" };
+  return new Date(updatedAt).toLocaleString(undefined, options);
 }

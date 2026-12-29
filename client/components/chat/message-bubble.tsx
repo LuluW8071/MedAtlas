@@ -1,16 +1,14 @@
 "use client";
 
-import { Check, Copy, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
+import { Check, Copy, CornerDownRight, Pencil, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { Citation, Message, Suggestion } from "@/lib/types";
 import { Markdown } from "./markdown";
-import { AssistantResponseSkeleton } from "./message/response-skeleton";
 import { SourcePills } from "./message/source-pills";
 import { ThinkingBlock } from "./message/thinking";
 import { cleanResponseText } from "./message/text-utils";
 
-const iconButton =
-  "cursor-pointer rounded-full p-1 transition-all hover:bg-slate-100 hover:text-slate-700 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:hover:bg-zinc-800/60 dark:hover:text-slate-200";
+const iconButton = "rounded-md p-1.5 pointer-coarse:p-3 text-muted hover:bg-sunken hover:text-ink disabled:opacity-40 disabled:hover:bg-transparent";
 
 export function MessageBubble({
   message,
@@ -21,6 +19,7 @@ export function MessageBubble({
   onEdit,
   onRegenerate,
   onFollowUp,
+  onSeeMore,
   onOpenSource,
 }: {
   message: Message;
@@ -31,6 +30,7 @@ export function MessageBubble({
   onEdit: (text: string) => void;
   onRegenerate: () => void;
   onFollowUp: (question: string) => void;
+  onSeeMore: () => void;
   onOpenSource: (citations: Citation[], index: number) => void;
 }) {
   const [copied, setCopied] = useState(false);
@@ -47,19 +47,19 @@ export function MessageBubble({
 
   const copyButton = (
     <button type="button" className={iconButton} onClick={copy} title={isUser ? "Copy message" : "Copy response"} aria-label={isUser ? "Copy message" : "Copy response"}>
-      {copied ? <Check className="h-4 w-4 text-emerald-500" /> : <Copy className="h-4 w-4" />}
+      {copied ? <Check className="h-[15px] w-[15px] text-accent" /> : <Copy className="h-[15px] w-[15px]" />}
     </button>
   );
 
   if (isUser) {
     return (
-      <div className="animate-message-from-chatbar flex flex-col items-end">
-        <div className="max-w-[80%] whitespace-pre-wrap rounded-3xl bg-[#282a2c] px-5 py-2.5 text-base leading-relaxed text-white shadow-xs sm:text-[15px]">
+      <div className="animate-rise group flex flex-col items-end">
+        <div className="max-w-[85%] whitespace-pre-wrap rounded-xl bg-sunken px-4 py-2.5 text-[15px] leading-relaxed [overflow-wrap:anywhere]">
           {message.content}
         </div>
-        <div className="flex items-center gap-2 pt-1 text-xs text-slate-400 dark:text-slate-500 sm:gap-3">
+        <div className="flex pt-1 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:hover)]:opacity-0">
           <button type="button" className={iconButton} onClick={() => onEdit(message.content)} disabled={isBusy} title="Edit message" aria-label="Edit message">
-            <Pencil className="h-4 w-4" />
+            <Pencil className="h-[15px] w-[15px]" />
           </button>
           {copyButton}
         </div>
@@ -67,56 +67,50 @@ export function MessageBubble({
     );
   }
 
-  if (isStreaming && !message.content) {
-    return (
-      <div className="animate-slide-up space-y-2">
-        <ThinkingBlock message={message} isStreaming={isStreaming} />
-        <AssistantResponseSkeleton />
-      </div>
-    );
-  }
+  if (isStreaming && !message.content) return <ThinkingBlock message={message} isStreaming={isStreaming} />;
+  if (!message.content) return null;
 
+  const offered = message.suggestion ?? (isLatest ? suggestion : undefined);
   const citations = message.citations ?? [];
   const toggle = (value: "like" | "dislike") => setFeedback((current) => (current === value ? null : value));
 
   return (
-    <div className="animate-slide-up w-full max-w-[90%] space-y-3">
-      {!isStreaming && citations.length > 0 && (
-        <p className="text-xs text-slate-500 dark:text-zinc-400">
-          {citations.length} {citations.length === 1 ? "source" : "sources"}
-        </p>
-      )}
+    <div className="space-y-3">
       <ThinkingBlock message={message} isStreaming={isStreaming} />
       {body}
-      {!isStreaming && isLatest && suggestion && (
-        <div className="border-t border-slate-200 pt-2 dark:border-zinc-800">
-          <button
-            type="button"
-            onClick={() => onFollowUp(suggestion.query)}
-            disabled={isBusy}
-            aria-label="Ask follow-up question"
-            className="w-full cursor-pointer px-0.5 text-left text-sm leading-relaxed text-[#1d76bc] transition hover:text-[#2185d4] disabled:cursor-not-allowed disabled:opacity-50 dark:text-sky-300"
-          >
-            {suggestion.text}
-          </button>
-        </div>
-      )}
       {!isStreaming && (
-        <div className="flex flex-wrap items-center gap-2 pt-1 text-xs text-slate-400 dark:text-slate-500 sm:gap-3">
-          <button type="button" className={`${iconButton} ${feedback === "like" ? "text-emerald-500" : ""}`} onClick={() => toggle("like")} aria-label="Like response" title="Good response">
-            <ThumbsUp className="h-4 w-4" fill={feedback === "like" ? "currentColor" : "none"} />
-          </button>
-          <button type="button" className={`${iconButton} ${feedback === "dislike" ? "text-rose-500" : ""}`} onClick={() => toggle("dislike")} aria-label="Dislike response" title="Bad response">
-            <ThumbsDown className="h-4 w-4" fill={feedback === "dislike" ? "currentColor" : "none"} />
-          </button>
-          {isLatest && (
-            <button type="button" className={iconButton} onClick={onRegenerate} disabled={isBusy} title="Regenerate response" aria-label="Regenerate response">
-              <RotateCcw className="h-4 w-4" />
+        <>
+          <div className="-ml-1.5 flex flex-wrap gap-0.5 items-center">
+            {copyButton}
+            <button type="button" className={`${iconButton} ${feedback === "like" ? "text-accent" : ""}`} onClick={() => toggle("like")} aria-pressed={feedback === "like"} aria-label="Good response" title="Good response">
+              <ThumbsUp className="h-[15px] w-[15px]" fill={feedback === "like" ? "currentColor" : "none"} />
+            </button>
+            <button type="button" className={`${iconButton} ${feedback === "dislike" ? "text-danger" : ""}`} onClick={() => toggle("dislike")} aria-pressed={feedback === "dislike"} aria-label="Bad response" title="Bad response">
+              <ThumbsDown className="h-[15px] w-[15px]" fill={feedback === "dislike" ? "currentColor" : "none"} />
+            </button>
+            {isLatest && (
+              <button type="button" className={iconButton} onClick={onRegenerate} disabled={isBusy} title="Regenerate response" aria-label="Regenerate response">
+                <RotateCcw className="h-[15px] w-[15px]" />
+              </button>
+            )}
+            {isLatest && citations.length > 0 && message.seeMore !== "added" && (
+              message.seeMore === "none" ? (
+                <span className="px-2 text-sm text-muted">No further details found.</span>
+              ) : (
+                <button type="button" onClick={onSeeMore} disabled={isBusy} className="rounded-lg px-2.5 py-1.5 text-sm font-medium text-muted hover:bg-sunken hover:text-ink disabled:opacity-50">
+                  Tell me more
+                </button>
+              )
+            )}
+            <SourcePills sources={citations} onOpen={(index) => onOpenSource(citations, index)} />
+          </div>
+          {offered && (
+            <button type="button" onClick={() => onFollowUp(offered.query)} disabled={isBusy} className="flex w-full items-start gap-3 rounded-lg border-t border-line px-1 pb-1 pt-4 text-left text-[15px] leading-snug text-coral rounded-t-none hover:underline hover:underline-offset-4 disabled:opacity-50">
+              <CornerDownRight className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <span><span className="sr-only">Ask next: </span>{offered.text}</span>
             </button>
           )}
-          {copyButton}
-          <SourcePills sources={citations} onOpen={(index) => onOpenSource(citations, index)} />
-        </div>
+        </>
       )}
     </div>
   );

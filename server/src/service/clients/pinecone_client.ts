@@ -1,5 +1,3 @@
-/** Pinecone inference client; used only to embed text (vectors live in Qdrant). */
-
 import { Pinecone } from '@pinecone-database/pinecone';
 import { env } from '../../config/env.js';
 
@@ -8,7 +6,6 @@ export interface EmbeddingConfig {
   batchSize: number;
 }
 
-/** Create a Pinecone client */
 export function createPineconeClient(): Pinecone {
   const apiKey = env.pineconeApiKey;
   if (!apiKey) {
@@ -17,7 +14,6 @@ export function createPineconeClient(): Pinecone {
   return new Pinecone({ apiKey });
 }
 
-/** Return required embedding configuration or throw a readable error. */
 export function getEmbeddingConfig(): EmbeddingConfig {
   const model = env.embeddingModel;
   const batchSize = env.maxBatchUpsert;

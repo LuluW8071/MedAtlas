@@ -1,25 +1,21 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { parseAppointmentDate } from '../src/service/appointments.js';
+import { bookAppointment, parseStartAt } from '../src/service/appointments.js';
 
-const now = new Date('2026-09-28T04:00:00.000Z');
-
-test('resolves next week as seven calendar days in appointment timezone', () => {
-  const appointment = parseAppointmentDate('next week', '10:00 AM', now);
-
-  assert.ok(appointment);
-  assert.equal(appointment.toISOString(), '2026-10-05T04:15:00.000Z');
+test('local ISO time is read in the appointment timezone, offset and Z forms are kept as given', () => {
+  assert.equal(parseStartAt('2026-10-05T10:00:00Z')?.toISOString(), '2026-10-05T10:00:00.000Z');
+  assert.equal(parseStartAt('2026-10-05T10:00:00+05:45')?.toISOString(), '2026-10-05T04:15:00.000Z');
+  assert.equal(parseStartAt('2026-10-05T10:00')?.toISOString(), '2026-10-05T04:15:00.000Z');
 });
 
-test('resolves relative dates and 12-hour times', () => {
-  const appointment = parseAppointmentDate('day after tomorrow', '9:30 PM', now);
-
-  assert.ok(appointment);
-  assert.equal(appointment.toISOString(), '2026-09-30T15:45:00.000Z');
+test('anything that is not an ISO datetime is rejected, including relative words and invalid dates', () => {
+  for (const value of ['tomorrow', 'next week 10am', '9:30 PM', '2026-10-05', '2026-02-31T10:00', '2026-10-05T25:00', '']) {
+    assert.equal(parseStartAt(value), null, value);
+  }
 });
 
-test('rejects invalid calendar dates and times', () => {
-  assert.equal(parseAppointmentDate('2026-02-31', '10:00 AM', now), null);
-  assert.equal(parseAppointmentDate('tomorrow', '25:00', now), null);
+test('booking refuses a non-ISO start before touching the database', async () => {
+  const result = await bookAppointment({ name: 'Sam Lee', email: 'sam@example.com', startAt: 'tomorrow afternoon' });
+  assert.equal(result.ok, false);
 });

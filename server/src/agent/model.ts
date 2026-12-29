@@ -1,20 +1,16 @@
 import { ChatOpenAI } from '@langchain/openai';
+import { agentConfig, type Effort } from '../config/agent_config.js';
 import { env } from '../config/env.js';
 
-type Effort = 'none' | 'low' | 'medium';
-
-// The local chat template accepts only high|medium|low, so "off" maps to its lowest setting.
-const localEffort = { none: 'low', low: 'low', medium: 'medium' } as const;
-const localMaxTokens = { none: 1536, low: 1536, medium: 3072 } as const;
-
-function createModel(effort: Effort) {
+function createModel(effort: Effort, writer = false) {
+  const cap = writer && effort === 'none' ? agentConfig.localLlm.generation : undefined;
   if (env.modelProvider === 'local') {
     return new ChatOpenAI({
       model: env.localModel,
       apiKey: env.localApiKey,
-      temperature: 0,
-      maxTokens: localMaxTokens[effort],
-      modelKwargs: { reasoning_effort: localEffort[effort] },
+      temperature: agentConfig.localLlm.temperature,
+      maxTokens: cap?.maxTokens ?? agentConfig.localLlm.maxTokens[effort],
+      modelKwargs: { chat_template_kwargs: { enable_thinking: effort !== 'none' }, ...(cap && { repeat_penalty: cap.repeatPenalty }) },
       configuration: {
         baseURL: `${env.localBaseUrl.replace(/\/+$/, '')}/v1`,
         defaultHeaders: { 'ngrok-skip-browser-warning': '1' },
@@ -32,6 +28,11 @@ function createModel(effort: Effort) {
   });
 }
 
+const { reasoning } = agentConfig;
+export const routerModel = createModel(reasoning.router);
+export const reasoningRouterModel = createModel(reasoning.router === 'none' ? 'low' : reasoning.router);
+export const bookingModel = createModel(reasoning.booking);
+export const clarifyModel = createModel(reasoning.clarify);
+export const chitchatModel = createModel(reasoning.chitchat);
+export const generationModel = createModel(reasoning.generation, true);
 export const chatModel = createModel('none');
-export const generationModel = createModel('none');
-export const routerModel = createModel('low');

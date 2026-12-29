@@ -1,8 +1,3 @@
-/**
- * Read-only retrieval eval against the live Qdrant collection: 50 seeded-random questions from
- * tests/data/retrieval_eval.json, scored per query for hybrid (RRF) and hybrid+Cohere rerank.
- * Usage: tsx scripts/retrieval_eval_live.ts [seed] [n]. Writes tests/data/retrieval_eval_results.json.
- */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -29,13 +24,13 @@ async function embedWithRetry(text: string) {
   for (let attempt = 1; ; attempt++) {
     try { return await embedQuery(text); } catch (error) {
       if (attempt === 4) throw error;
-      await new Promise(resolve => setTimeout(resolve, 3000 * attempt)); // transient network timeouts
+      await new Promise(resolve => setTimeout(resolve, 3000 * attempt));
     }
   }
 }
 
 const metrics = (rank: number) => ({
-  rank: rank || null, // null = not in top 10
+  rank: rank || null,
   'R@1': +(rank === 1), 'R@5': +(rank > 0 && rank <= 5), 'R@10': +(rank > 0 && rank <= K),
   RR: rank ? +(1 / rank).toFixed(4) : 0,
 });
@@ -74,7 +69,7 @@ async function main() {
       top3_topics_rerank: reranked.slice(0, 3).map(c => c.topic),
     });
     process.stdout.write(`${i + 1}/${sample.length}\r`);
-    await new Promise(resolve => setTimeout(resolve, 7000)); // Cohere trial-key rate limit
+    await new Promise(resolve => setTimeout(resolve, 7000));
   }
 
   const summarize = (mode: 'hybrid' | 'rerank') => Object.fromEntries((['quote', 'topic'] as const).map(target => [

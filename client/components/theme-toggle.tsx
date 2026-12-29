@@ -22,7 +22,6 @@ export function ThemeToggle() {
 			Math.max(x, window.innerWidth - x),
 			Math.max(y, window.innerHeight - y),
 		);
-		// flushSync so the provider has switched the class before the "after" snapshot is taken.
 		const transition = document.startViewTransition(() =>
 			flushSync(() => setTheme(next)),
 		);
@@ -47,7 +46,7 @@ export function ThemeToggle() {
 		<button
 			type="button"
 			onClick={toggle}
-			className="rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-zinc-800 dark:hover:text-slate-100"
+			className="rounded-lg p-2.5 text-muted hover:bg-sunken hover:text-ink"
 			aria-label="Toggle theme"
 		>
 			{resolvedTheme === "dark" ? (

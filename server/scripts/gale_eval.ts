@@ -1,4 +1,3 @@
-/** Gale extract eval: ingest assets/extracted_100/content.md into QDRANT_COLLECTION, ask 50 template questions (topic + section heading), report R@1/5/15 and MRR. Run from server/: QDRANT_COLLECTION=eval_gale bun scripts/gale_eval.ts [rerank]. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 

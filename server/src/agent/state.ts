@@ -11,12 +11,10 @@ export const AgentState = Annotation.Root({
     reducer: (_, update) => update,
     default: () => '',
   }),
-  /** Verdict of the grounding check on the last knowledge-base answer. */
   grounding: Annotation<'' | 'supported' | 'not_supported' | 'unverified'>({
     reducer: (_, update) => update,
     default: () => '',
   }),
-  /** Set when grounding withdrew the answer: the text that replaces what was streamed. */
   retraction: Annotation<string>({
     reducer: (_, update) => update,
     default: () => '',
@@ -29,23 +27,31 @@ export const AgentState = Annotation.Root({
     reducer: (_, update) => update,
     default: () => '',
   }),
-  /** Standalone query rewritten by the router; keys cache and retrieval. */
   query: Annotation<string>({
     reducer: (_, update) => update,
     default: () => '',
   }),
-  /** Disease or treatment the user named directly (router); scopes retrieval by fuzzy title match. */
   topicName: Annotation<string>({
     reducer: (_, update) => update,
     default: () => '',
   }),
-  /** Suggested follow-up questions for the last answer (RAG path only). */
   followups: Annotation<string[]>({
     reducer: (_, update) => update,
     default: () => [],
   }),
-  /** Conversational labels shown in the UI, aligned with followups (the real questions clicks send). */
   followupLabels: Annotation<string[]>({
+    reducer: (_, update) => update,
+    default: () => [],
+  }),
+  answeredQueries: Annotation<string[]>({
+    reducer: (current, update) => [...current, ...update].slice(-20),
+    default: () => [],
+  }),
+  followupTopics: Annotation<string[]>({
+    reducer: (_, update) => update,
+    default: () => [],
+  }),
+  scopeTopics: Annotation<string[]>({
     reducer: (_, update) => update,
     default: () => [],
   }),
@@ -53,20 +59,21 @@ export const AgentState = Annotation.Root({
     reducer: (_, update) => update,
     default: () => false,
   }),
-  /** Set by truncate_history: model calls then see only the verbatim tail (see contextMessages). */
   truncated: Annotation<boolean>({
     reducer: (_, update) => update,
     default: () => false,
   }),
-  /** Running summary of older user turns, written off the critical path by the API layer. */
   historySummary: Annotation<string>({
     reducer: (_, update) => update,
     default: () => '',
   }),
-  /** Id of the last user message folded into historySummary. */
   summaryThroughId: Annotation<string>({
     reducer: (_, update) => update,
     default: () => '',
+  }),
+  clarifyAssumption: Annotation<boolean>({
+    reducer: (_, update) => update,
+    default: () => false,
   }),
   guardrailNotice: Annotation<string>({
     reducer: (_, update) => update,

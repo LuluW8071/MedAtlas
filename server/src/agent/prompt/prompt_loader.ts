@@ -62,7 +62,6 @@ export async function buildRefinerPrompt(
   }) + (guardrailNotice ? `\n\nSafety notice: ${guardrailNotice}` : '') + imageReminder(retrievedContext);
 }
 
-/** Last thing the writer reads when the evidence carries figures; a rule buried earlier gets ignored. */
 function imageReminder(context: string): string {
   const lines = [...new Set(context.match(/!\[[^\]]*\]\(images\/[^)\s]+\)/g) ?? [])];
   if (!lines.length) return '';

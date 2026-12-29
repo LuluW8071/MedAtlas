@@ -1,4 +1,3 @@
-/** Validate uploads, generate embeddings, and persist chunks in Qdrant. */
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
@@ -25,7 +24,6 @@ const upload = multer({
 
 export type ChunkEnricher = (chunk: KnowledgeBaseChunk) => Record<string, unknown>;
 
-/** Extract topic and subheading metadata from one chunk. */
 export function getChunkMetadata(chunk: KnowledgeBaseChunk, enrich: ChunkEnricher) {
   const subheadings = chunk.sections.map(section =>
     section.replace(/\s+\(\d+\/\d+\)$/, '').toLowerCase(),
@@ -45,7 +43,6 @@ export function getChunkMetadata(chunk: KnowledgeBaseChunk, enrich: ChunkEnriche
   };
 }
 
-/** Build a deduplicated topic-to-subheading map from processed chunks. */
 function collectTopics(chunks: KnowledgeBaseChunk[]): Record<string, string[]> {
   const topics = new Map<string, Set<string>>();
 
@@ -64,7 +61,6 @@ function collectTopics(chunks: KnowledgeBaseChunk[]): Record<string, string[]> {
   );
 }
 
-/** Persist all topics and subheadings in Redis. */
 export async function storeTopics(chunks: KnowledgeBaseChunk[]): Promise<void> {
   const topics = collectTopics(chunks);
   const redis = await getRedisClient();
@@ -72,14 +68,12 @@ export async function storeTopics(chunks: KnowledgeBaseChunk[]): Promise<void> {
   invalidateTopicCache();
 }
 
-/** Parse multipart payload flag, preserving Pinecone ingestion by default. */
 function parsePayload(value: unknown): boolean | undefined {
   if (value === undefined || value === true || value === 'true') return true;
   if (value === false || value === 'false') return false;
   return undefined;
 }
 
-/** Stable UUID from chunk content, so re-ingesting the same text overwrites instead of duplicating. */
 export function chunkId(chunk: KnowledgeBaseChunk): string {
   const hex = createHash('sha1').update(`${chunk.topicTitle}\n${chunk.content}`).digest('hex');
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-5${hex.slice(13, 16)}-a${hex.slice(17, 20)}-${hex.slice(20, 32)}`;
@@ -90,10 +84,6 @@ export interface IngestProgress {
   skipped: number;
 }
 
-/**
- * Embed and upsert chunks into Qdrant. Idempotent: unchanged chunks are skipped, and a
- * re-ingested topic loses any of its old chunks that the new text no longer produces.
- */
 export async function ingestChunks(
   chunks: KnowledgeBaseChunk[],
   onProgress: (progress: IngestProgress) => void = () => undefined,
@@ -104,7 +94,6 @@ export async function ingestChunks(
 
   const progress: IngestProgress = { embedded: 0, skipped: 0 };
 
-  // Embedding is the slow step: start the next batch's embedding while this batch upserts.
   const prepare = async (start: number) => {
     const batch = chunks.slice(start, start + batchSize);
     const ids = batch.map(chunkId);
@@ -157,7 +146,6 @@ export interface IngestJob {
   error?: string;
 }
 
-// shortcut: job state is in-memory, so it is lost on restart; persist it if jobs must survive deploys.
 const ingestJobs = new Map<string, IngestJob>();
 
 function newJob(total: number, stage: IngestJob['stage']): IngestJob {
@@ -166,7 +154,6 @@ function newJob(total: number, stage: IngestJob['stage']): IngestJob {
   return job;
 }
 
-/** Run ingestion in the background so a large upload doesn't hold the HTTP request open. */
 function startIngestJob(chunks: KnowledgeBaseChunk[]): IngestJob {
   const job = newJob(chunks.length, 'embedding');
 
@@ -179,7 +166,7 @@ function startIngestJob(chunks: KnowledgeBaseChunk[]): IngestJob {
     })
     .catch(error => {
       job.status = 'failed';
-      job.error = error instanceof Error ? error.message : 'Ingestion failed';
+      job.error = 'Ingestion failed';
       logger.error({ err: error, jobId: job.jobId }, 'ingest job failed');
     });
 
@@ -188,7 +175,6 @@ function startIngestJob(chunks: KnowledgeBaseChunk[]): IngestJob {
 
 const pageKey = (topic: string, heading: string) => `${topic}|${heading}`.toLowerCase().replace(/[^a-z0-9|]+/g, ' ');
 
-/** Add the source document and PDF page range to each chunk, looked up from the sections it was cut from. */
 function pageEnricher(sections: PdfSection[], document: string): ChunkEnricher {
   const lookup = new Map<string, PdfSection>();
   for (const section of sections) {
@@ -209,7 +195,6 @@ function pageEnricher(sections: PdfSection[], document: string): ChunkEnricher {
   };
 }
 
-/** Hard cap: any chunk over the limit by the embedder's own tokenizer is split, never truncated. */
 async function fitChunks(chunks: KnowledgeBaseChunk[]): Promise<KnowledgeBaseChunk[]> {
   const limit = DEFAULT_CHUNK_OPTIONS.maxChunkTokens;
   const fitted: KnowledgeBaseChunk[][] = new Array(chunks.length);
@@ -224,7 +209,6 @@ async function fitChunks(chunks: KnowledgeBaseChunk[]): Promise<KnowledgeBaseChu
   return fitted.flat().map((chunk, index) => ({ ...chunk, index: index + 1 }));
 }
 
-/** PDF ingestion: extract text and figures with MuPDF, chunk with the usual strategy, embed locally, index in Qdrant. */
 function startPdfIngestJob(buffer: Buffer, filename: string, startPage: number, maxPages: number | undefined): IngestJob {
   const job = newJob(0, 'extracting');
   const slug = filename.replace(/\.pdf$/i, '').replace(/[^A-Za-z0-9]+/g, '_');
@@ -250,7 +234,10 @@ function startPdfIngestJob(buffer: Buffer, filename: string, startPage: number, 
 
     const chunks = await fitChunks(processKnowledgeBase(extraction.markdown));
     logger.info({ filename, pages: extraction.pages, images: extraction.images, chunks: chunks.length }, 'pdf chunked');
-    if (chunks.length === 0) throw new Error('PDF contains no extractable topics');
+    if (chunks.length === 0) {
+      Object.assign(job, { status: 'failed', error: 'PDF contains no extractable topics' });
+      return;
+    }
 
     Object.assign(job, { total: chunks.length, stage: 'embedding' });
     await ingestChunks(chunks, progress => Object.assign(job, progress), pageEnricher(extraction.sections, filename));
@@ -259,7 +246,7 @@ function startPdfIngestJob(buffer: Buffer, filename: string, startPage: number, 
     logger.info({ ...job }, 'pdf ingest job completed');
   })().catch(error => {
     job.status = 'failed';
-    job.error = error instanceof Error ? error.message : 'Ingestion failed';
+    job.error = 'Ingestion failed';
     logger.error({ err: error, jobId: job.jobId }, 'pdf ingest job failed');
   });
 
@@ -275,7 +262,6 @@ export const ingestStatusRoute: RequestHandler = (request, response) => {
   response.json(job);
 };
 
-/** Handle one multipart document upload; ingestion runs as a background job. */
 async function handleIngestRequest(
   request: Parameters<RequestHandler>[0],
   response: Parameters<RequestHandler>[1],
@@ -345,9 +331,8 @@ async function handleIngestRequest(
 
     response.status(201).json({ message: 'Document topics stored successfully', chunks: chunks.length });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Ingestion failed';
-    logger.error({ err: error, message }, 'document ingestion failed');
-    response.status(500).json({ error: message });
+    logger.error({ err: error }, 'document ingestion failed');
+    response.status(500).json({ error: 'Ingestion failed' });
   }
 }
 

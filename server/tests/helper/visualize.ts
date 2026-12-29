@@ -3,7 +3,6 @@ import type { CompiledStateGraph } from '@langchain/langgraph';
 
 import { logger } from '../../src/config/logger.js';
 
-/** Export compiled LangGraph diagram as Mermaid PNG. */
 export async function showAndSaveGraph(
   graph: CompiledStateGraph<any, any, any, any, any, any>,
   outputPath = 'graph.png',

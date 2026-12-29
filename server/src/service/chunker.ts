@@ -1,4 +1,3 @@
-/** Parse Markdown knowledge bases into embedding-ready chunks. */
 import { createHash } from 'node:crypto';
 
 import type {
@@ -7,20 +6,13 @@ import type {
   KnowledgeBaseTopic,
 } from '../models/chunk.js';
 
-// Configuration.
-
-/** Chunk-size knobs, in embedder tokens. */
 export interface ChunkOptions {
-  /** Hard budget per chunk, headings included; the embedder slot is 1024 tokens. */
   maxChunkTokens: number;
-  /** Trailing sentences carried from one chunk into the next when they share a section. */
   overlapTokens: number;
   length: (text: string) => number;
-  /** Merge two small neighbouring sections into one chunk (default true); false keeps one section per chunk. */
   mergeSections?: boolean;
 }
 
-// shortcut: chars/4.3 estimates EmbeddingGemma tokens (measured 4.5 chars/token on the corpus); ingest verifies the exact count with llama-server and truncates the rare overflow.
 export const estimateTokens = (text: string): number => Math.ceil(text.length / 4.3);
 
 export const DEFAULT_CHUNK_OPTIONS: ChunkOptions = {
@@ -29,9 +21,6 @@ export const DEFAULT_CHUNK_OPTIONS: ChunkOptions = {
   length: estimateTokens,
 };
 
-// Text utilities.
-
-/** Count non-empty whitespace-delimited words in text. */
 function wordCount(text: string): number {
   return text
     .trim()
@@ -40,7 +29,6 @@ function wordCount(text: string): number {
     .length;
 }
 
-/** Normalize line endings, spaces, and excessive blank lines. */
 function normalizeWhitespace(text: string): string {
   return text
     .replace(/\r\n/g, "\n")
@@ -49,7 +37,6 @@ function normalizeWhitespace(text: string): string {
     .trim();
 }
 
-/** Decode the few HTML entities present in the source text. */
 function decodeEntities(text: string): string {
   return text
     .replace(/&nbsp;/g, " ")
@@ -60,10 +47,6 @@ function decodeEntities(text: string): string {
     .replace(/&amp;/g, "&");
 }
 
-/**
- * Rejoin paragraphs that the source extraction cut mid-sentence: a block that does not end a
- * sentence, followed by one starting in lowercase, is a single paragraph.
- */
 function rejoinBrokenParagraphs(text: string): string {
   const joined: string[] = [];
 
@@ -82,7 +65,6 @@ function rejoinBrokenParagraphs(text: string): string {
 
 const SENTENCE_BOUNDARY = /(?<=[.!?]["')\]]?)\s+(?=[A-Z0-9"'(\[\u2022-])/;
 
-/** Convert headings to title case while preserving acronyms and digits. */
 export function toTitleCase(text: string): string {
   const words = text
     .trim()
@@ -91,17 +73,14 @@ export function toTitleCase(text: string): string {
 
   return words
     .map(word => {
-       // Keep acronyms.
       if (/^[A-Z]{2,}$/.test(word)) {
         return word;
       }
 
-       // Preserve words containing digits.
       if (/\d/.test(word)) {
         return word;
       }
 
-       // Preserve punctuation around each word.
       const match = word.match(/^([^A-Za-z0-9]*)(.*?)([^A-Za-z0-9]*)$/);
 
       if (!match) {
@@ -124,7 +103,6 @@ export function toTitleCase(text: string): string {
     .join(" ");
 }
 
-/** Parse top-level Markdown topics and second-level section headings. */
 export function parseKnowledgeBase(markdown: string): KnowledgeBaseTopic[] {
   const lines = markdown.replace(/\r\n/g, "\n").split("\n");
 
@@ -134,7 +112,6 @@ export function parseKnowledgeBase(markdown: string): KnowledgeBaseTopic[] {
   let currentHeading: string | null = null;
   let currentContent: string[] = [];
 
-  /** Flush current section into current topic when content exists. */
   function flushSection() {
     if (!currentTopic || !currentHeading) {
       currentContent = [];
@@ -158,7 +135,6 @@ export function parseKnowledgeBase(markdown: string): KnowledgeBaseTopic[] {
     currentContent = [];
   }
 
-  /** Flush current topic into parsed topics when sections exist. */
   function flushTopic() {
     flushSection();
 
@@ -174,7 +150,6 @@ export function parseKnowledgeBase(markdown: string): KnowledgeBaseTopic[] {
   for (const rawLine of lines) {
     const line = rawLine.trim();
 
-     // Ignore empty lines while preserving paragraph separation.
     if (!line) {
       if (currentHeading) {
         currentContent.push("");
@@ -182,8 +157,6 @@ export function parseKnowledgeBase(markdown: string): KnowledgeBaseTopic[] {
 
       continue;
     }
-
-    // Parse top-level topic heading.
 
     if (/^#\s+/.test(line) && !/^##/.test(line)) {
       flushTopic();
@@ -198,10 +171,7 @@ export function parseKnowledgeBase(markdown: string): KnowledgeBaseTopic[] {
       continue;
     }
 
-    // Parse section heading.
-
     if (/^##\s+/.test(line)) {
-      // Ignore section headings before first topic.
       if (!currentTopic) {
         continue;
       }
@@ -213,8 +183,6 @@ export function parseKnowledgeBase(markdown: string): KnowledgeBaseTopic[] {
       continue;
     }
 
-    // Collect section content.
-
     if (currentTopic && currentHeading) {
       currentContent.push(rawLine);
     }
@@ -225,17 +193,13 @@ export function parseKnowledgeBase(markdown: string): KnowledgeBaseTopic[] {
   return topics;
 }
 
-// Structure-aware markdown chunking: token-budgeted, with overlap and table/list handling.
-
 type BlockKind = 'paragraph' | 'list' | 'table';
 interface Block { kind: BlockKind; text: string }
-/** A chunk under construction: bodies grouped under the section heading they came from. */
 interface Draft {
   parts: Array<{ heading: string; body: string }>;
   table: boolean;
   overlap: boolean;
   kind: BlockKind;
-  /** Set on table pieces: stable table id plus this piece's position. */
   tablePart?: { id: string; part: number; total: number };
 }
 
@@ -247,7 +211,6 @@ function isTableSeparator(line: string): boolean {
   return trimmed.includes('|') && trimmed.replace(/^\||\|$/g, '').split('|').every(cell => /^\s*:?-+:?\s*$/.test(cell));
 }
 
-/** Split section text into paragraph, list, and table blocks. */
 function parseBlocks(text: string): Block[] {
   const lines = text.split('\n');
   const blocks: Block[] = [];
@@ -281,7 +244,6 @@ function parseBlocks(text: string): Block[] {
   return blocks;
 }
 
-/** Last resort for text without separators: cut by length, preferring a space. */
 function hardSplit(text: string, budget: number, length: ChunkOptions['length']): string[] {
   const pieces: string[] = [];
   let rest = text;
@@ -298,7 +260,6 @@ function hardSplit(text: string, budget: number, length: ChunkOptions['length'])
   return pieces.filter(Boolean);
 }
 
-/** Recursive splitter: paragraphs, then lines, then sentences, then words. */
 function splitText(text: string, budget: number, length: ChunkOptions['length'], level = 0): string[] {
   if (length(text) <= budget) return [text];
   if (level >= SEPARATORS.length) return hardSplit(text, budget, length);
@@ -327,7 +288,6 @@ function splitText(text: string, budget: number, length: ChunkOptions['length'],
   return out;
 }
 
-/** Pack list items into pieces; an item over budget is split as text. */
 function splitList(text: string, budget: number, length: ChunkOptions['length']): string[] {
   if (length(text) <= budget) return [text];
 
@@ -356,7 +316,6 @@ function splitList(text: string, budget: number, length: ChunkOptions['length'])
   return out;
 }
 
-/** Split a table by rows, repeating its header row in every piece. */
 function splitTable(text: string, budget: number, length: ChunkOptions['length']): string[] {
   if (length(text) <= budget) return [text];
 
@@ -387,7 +346,6 @@ function splitTable(text: string, budget: number, length: ChunkOptions['length']
   return out.length > 0 ? out : [text];
 }
 
-/** Trailing whole sentences of text totalling at most maxTokens; empty if none fit. */
 function tailSentences(text: string, maxTokens: number, length: ChunkOptions['length']): string {
   const tail: string[] = [];
   let total = 0;
@@ -401,7 +359,6 @@ function tailSentences(text: string, maxTokens: number, length: ChunkOptions['le
   return tail.join(' ');
 }
 
-/** Render a draft: `# Topic`, then each section heading once, then bodies. */
 function render(topicTitle: string, parts: Draft['parts']): string {
   let out = `# ${topicTitle}`;
   let heading = '';
@@ -418,14 +375,12 @@ function render(topicTitle: string, parts: Draft['parts']): string {
   return out;
 }
 
-/** Split every section into block pieces that each fit the budget alongside their heading. */
 function emitDrafts(topic: KnowledgeBaseTopic, options: ChunkOptions): Draft[] {
   const { maxChunkTokens: max, length } = options;
   const drafts: Draft[] = [];
 
   for (const section of topic.sections) {
     const budget = Math.max(1, max - length(`# ${topic.title}\n## ${section.heading}\n\n`));
-    // Leave room for the overlap tail, otherwise full pieces could never receive one.
     const textBudget = Math.max(Math.ceil(budget / 2), budget - options.overlapTokens);
 
     for (const block of parseBlocks(section.content)) {
@@ -451,7 +406,6 @@ function emitDrafts(topic: KnowledgeBaseTopic, options: ChunkOptions): Draft[] {
   return drafts;
 }
 
-/** Greedily merge neighbours: same section when it fits, or two small sections. Tables stay alone. */
 function mergeDrafts(topicTitle: string, drafts: Draft[], options: ChunkOptions): Draft[] {
   const { maxChunkTokens: max, length } = options;
   const merged: Draft[] = [];
@@ -479,7 +433,6 @@ function mergeDrafts(topicTitle: string, drafts: Draft[], options: ChunkOptions)
   return merged;
 }
 
-/** Carry the previous chunk's closing sentences into the next one when they continue the same section. */
 function addOverlap(topicTitle: string, drafts: Draft[], options: ChunkOptions): void {
   const { maxChunkTokens: max, overlapTokens, length } = options;
   const lastBodies = drafts.map(draft => draft.parts.at(-1)!.body);
@@ -500,12 +453,10 @@ function addOverlap(topicTitle: string, drafts: Draft[], options: ChunkOptions):
   }
 }
 
-/** Build embedding chunks for one parsed knowledge-base topic. */
 function chunkTopic(topic: KnowledgeBaseTopic, options: ChunkOptions): KnowledgeBaseChunk[] {
   const drafts = mergeDrafts(topic.title, emitDrafts(topic, options), options);
   addOverlap(topic.title, drafts, options);
 
-  // A section that ended up in several chunks is labelled "(k/n)", which ingest reads back as `parts`.
   const total = new Map<string, number>();
   for (const draft of drafts) {
     for (const heading of new Set(draft.parts.map(part => part.heading))) total.set(heading, (total.get(heading) ?? 0) + 1);
@@ -540,7 +491,6 @@ function chunkTopic(topic: KnowledgeBaseTopic, options: ChunkOptions): Knowledge
   });
 }
 
-/** Parse Markdown and return globally indexed embedding chunks. */
 export function processKnowledgeBase(
   markdown: string,
   options: Partial<ChunkOptions> = {},
@@ -552,7 +502,6 @@ export function processKnowledgeBase(
     .map((chunk, index) => ({ ...chunk, index: index + 1 }));
 }
 
-/** Split a chunk whose exact embedder token count exceeds `limit`; `exact` is its real count, used to scale the estimate. */
 export function splitOversizedChunk(chunk: KnowledgeBaseChunk, limit: number, exact: number): KnowledgeBaseChunk[] {
   if (exact <= limit) return [chunk];
   const ratio = exact / Math.max(1, estimateTokens(chunk.content));

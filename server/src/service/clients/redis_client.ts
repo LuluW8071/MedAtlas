@@ -6,7 +6,6 @@ const redis = new Redis(env.redisUrl, {
   maxRetriesPerRequest: 1,
 });
 
-/** Return shared Redis client after establishing connection when needed. */
 export async function getRedisClient(): Promise<Redis> {
   if (redis.status !== 'ready') {
     await redis.connect();
@@ -15,7 +14,6 @@ export async function getRedisClient(): Promise<Redis> {
   return redis;
 }
 
-/** Close the shared connection (tests and shutdown); safe when never connected. */
 export function closeRedisClient(): void {
   redis.disconnect();
 }

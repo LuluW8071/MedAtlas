@@ -12,7 +12,7 @@ const pct = (value: number) => `${(value * 100).toFixed(1)}%`;
 
 export function Legend({ items }: { items: { name: string; color: string }[] }) {
   return (
-    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-zinc-400">
+    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
       {items.map(item => (
         <span key={item.name} className="flex items-center gap-1.5">
           <span className="h-2.5 w-2.5 rounded-sm" style={{ background: item.color }} />
@@ -32,7 +32,7 @@ export function GroupedBars({ categories, series, max = 1, format = pct, height 
   const bar = Math.min(26, (group - 14) / series.length);
   return (
     <div className="overflow-x-auto thin-scrollbar">
-      <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" className="text-slate-500 dark:text-zinc-400">
+      <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} role="img" className="text-muted">
         {[0, 0.25, 0.5, 0.75, 1].map(tick => {
           const y = top + plot - tick * plot;
           return (
@@ -77,7 +77,7 @@ export function LineChart({ xs, series, height = 220 }: { xs: string[]; series: 
   const x = (i: number) => left + (xs.length === 1 ? plotW / 2 : (i / (xs.length - 1)) * plotW);
   const y = (value: number) => top + plotH - Math.min(Math.max(value, 0), 1) * plotH;
   return (
-    <svg viewBox={`0 0 ${width} ${height}`} className="w-full text-slate-500 dark:text-zinc-400" role="img">
+    <svg viewBox={`0 0 ${width} ${height}`} className="w-full text-muted" role="img">
       {[0, 0.25, 0.5, 0.75, 1].map(tick => (
         <g key={tick}>
           <line x1={left} x2={width - 12} y1={y(tick)} y2={y(tick)} stroke="currentColor" strokeOpacity={0.15} />
@@ -128,8 +128,8 @@ export function Donut({ slices, size = 180, centerLabel }: { slices: { name: str
         {slices.map(slice => (
           <li key={slice.name} className="flex items-center gap-2">
             <span className="h-2.5 w-2.5 rounded-sm" style={{ background: slice.color }} />
-            <span className="text-slate-700 dark:text-zinc-300">{slice.name}</span>
-            <span className="ml-auto pl-3 tabular-nums text-slate-500 dark:text-zinc-400">{slice.value} · {total ? ((slice.value / total) * 100).toFixed(0) : 0}%</span>
+            <span className="text-ink">{slice.name}</span>
+            <span className="ml-auto pl-3 tabular-nums text-muted">{slice.value} · {total ? ((slice.value / total) * 100).toFixed(0) : 0}%</span>
           </li>
         ))}
       </ul>
@@ -140,9 +140,9 @@ export function Donut({ slices, size = 180, centerLabel }: { slices: { name: str
 export function MeterRow({ label, value, n, color = "#1d76bc" }: { label: string; value: number; n: number; color?: string }) {
   return (
     <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 text-sm">
-      <span className="truncate text-slate-700 dark:text-zinc-300" title={label}>{label}</span>
-      <span className="tabular-nums text-slate-500 dark:text-zinc-400">{pct(value)} <span className="text-xs opacity-70">n={n}</span></span>
-      <div className="col-span-2 h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-zinc-800">
+      <span className="truncate text-ink" title={label}>{label}</span>
+      <span className="tabular-nums text-muted">{pct(value)} <span className="text-xs opacity-70">n={n}</span></span>
+      <div className="col-span-2 h-1.5 overflow-hidden rounded-full bg-sunken">
         <div className="h-full rounded-full" style={{ width: `${value * 100}%`, background: color }} />
       </div>
     </div>

@@ -1,4 +1,3 @@
-/** Run the production retrieval pipeline over an eval dataset and write the full results JSON. Run from server/: bun scripts/eval_run.ts eval/gale_eval_v1.dataset.json [--out eval/results.json] [--delay 7000] [--mode dense]. --mode dense is embedding-only search, no BM25 and no rerank. Rerank runs when COHERE_API_KEY is set (or RERANKER=gemini with GEMINI_API_KEYS); set it empty for hybrid only. */
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 
@@ -26,7 +25,6 @@ const onlyFile = flag('only', '');
 const KS = [1, 3, 5, 10, 15];
 const MAX_K = Math.max(...KS);
 
-/** Embedding-only search with the production dense settings (TurboQuant rescore), no BM25, no rerank. */
 async function denseSearch(query: string) {
   const { points } = await qdrant.query(env.qdrantCollection, {
     query: await embedQuery(query),

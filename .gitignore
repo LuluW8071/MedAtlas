@@ -20,3 +20,8 @@ CLAUDE.md
 
 # local GGUF models for the llama service
 models/
+
+# eval inputs and scores hold queries and answers
+server/eval/*.input.json
+server/eval/*.scores*.json
+server/eval/*.partial.json

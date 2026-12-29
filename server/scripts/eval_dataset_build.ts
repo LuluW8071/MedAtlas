@@ -1,4 +1,3 @@
-/** Build the versioned retrieval eval dataset from the live Qdrant index. Run from server/: bun scripts/eval_dataset_build.ts [--out eval/gale_eval_v1.dataset.json] [--scale 1]. Needs the local LLM (MODEL=local) reachable. */
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';

@@ -7,12 +7,10 @@ import type { AgentState } from '../state.js';
 
 export async function retrieveNode(state: AgentState) {
   try {
-    const citations = await retrieveChunks(state.query, env.topK, { topicName: state.topicName });
-    // Chunks find the section; the writer reads the whole section.
+    const citations = await retrieveChunks(state.query, env.topK, { topicName: state.topicName, topicTerms: state.scopeTopics });
     return { citations, retrievedContext: formatRetrieval(await expandToSections(citations)) };
   } catch (error) {
-    // An empty result makes the writer say evidence is unavailable instead of failing the turn.
-    logger.error({ err: error, query: state.query }, 'retrieval failed');
+    logger.error({ err: error, queryLength: state.query.length }, 'retrieval failed');
     return { citations: [], retrievedContext: formatRetrieval([]) };
   }
 }

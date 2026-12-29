@@ -26,7 +26,7 @@ test('truncation drops oldest turns and keeps a human-first tail', () => {
   const messages = ['a'.repeat(400), 'b'.repeat(400), 'c'.repeat(400), 'd'.repeat(40)]
     .map((text, i) => Object.assign(i % 2 ? new AIMessage(text) : new HumanMessage(text), { id: String(i) }));
   const tail = tailWithinBudget(messages, 120).map(m => m.id);
-  assert.deepEqual(tail, ['2', '3']); // tail starts at human message 2; AI "d" fits only with it
+  assert.deepEqual(tail, ['2', '3']);
   assert.equal(tailWithinBudget(messages, 10_000).length, 4);
 });
 
@@ -38,7 +38,6 @@ test('hybrid search fuses dense and BM25 legs and honours topic filter', async (
     { id: randomUUID(), vector: [0, 0, 1, 0], payload: payload('Hypertension means high blood pressure.', 'Hypertension') },
   ]);
 
-  // Dense vector points at Diabetes; the keyword "wheezing" only matches Asthma via BM25.
   const topics = (await hybridSearch([0, 1, 0, 0], 'wheezing', 2)).map(c => c.topic);
   assert.deepEqual(new Set(topics), new Set(['Diabetes', 'Asthma']));
 

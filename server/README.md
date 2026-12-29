@@ -125,12 +125,6 @@ with content. Files without that structure return `400`.
 
 ## Chunking CLI
 
-The legacy diagnostic script remains available without duplicating production
-chunking logic:
-
-```bash
-npx tsx scripts/chunk.ts ./knowledge.md
-```
 
 It prints parsed topics, chunk details, short chunks, and aggregate statistics.
 

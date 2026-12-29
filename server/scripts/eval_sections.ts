@@ -1,4 +1,3 @@
-/** Context coverage of section expansion: does the text sent to the writer (top-5 hits expanded to whole sections) contain each ground-truth chunk? Run from server/: COHERE_API_KEY= bun scripts/eval_sections.ts [dataset] */
 import { writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 

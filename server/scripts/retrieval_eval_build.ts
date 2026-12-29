@@ -1,17 +1,13 @@
-/**
- * Generate tests/data/retrieval_eval.json: patient-style questions per sampled topic, each with a
- * verbatim quote that answers it. Run once (needs OPENAI_API_KEY), review the file, commit it.
- */
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 import { z } from 'zod';
 
-import '../src/config/env.js'; // loads .env before the model reads its key
+import '../src/config/env.js';
 import { chatModel } from '../src/agent/model.js';
 import { corpusTopics, normalize } from '../tests/helper/eval_corpus.js';
 
-const TOPIC_STRIDE = 11; // ~150 topics: enough distractors, cheap enough to embed per profile
+const TOPIC_STRIDE = 11;
 
 const schema = z.object({
   question: z.string().describe('Question a patient might ask; must not contain the topic title'),

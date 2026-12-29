@@ -28,6 +28,6 @@ test('the writer is skipped when nothing passed retrieval', async () => {
   const state = { messages: [new HumanMessage('give me a recipe for pasta')], citations: [], retrievedContext: '', query: 'give me a recipe for pasta', guardrailNotice: '' } as unknown as AgentState;
   const result = await refinerNode(state);
   const message = result.messages[0] as AIMessage;
-  assert.match(String(message.content), /could not find that in my medical references/i);
+  assert.match(String(message.content), /could not find reliable information on that/i);
   assert.equal(result.refinedContext, message.content);
 });

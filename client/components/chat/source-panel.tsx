@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronDown, FileText, X } from "lucide-react";
+import { ChevronDown, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { Citation } from "@/lib/types";
 import { Markdown } from "./markdown";
@@ -15,12 +15,15 @@ export function SourcePanel({
   onClose: () => void;
 }) {
   const [open, setOpen] = useState(() => new Set([focusIndex]));
-  const refs = useRef<(HTMLDivElement | null)[]>([]);
+  const listRef = useRef<HTMLDivElement>(null);
+  const refs = useRef<(HTMLElement | null)[]>([]);
 
+  useEffect(() => setOpen((current) => new Set(current).add(focusIndex)), [focusIndex]);
+
+  const focusOpen = open.has(focusIndex);
   useEffect(() => {
-    setOpen((current) => new Set(current).add(focusIndex));
-    refs.current[focusIndex]?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [focusIndex]);
+    if (focusOpen) listRef.current?.scrollTo({ top: refs.current[focusIndex]?.offsetTop ?? 0, behavior: "smooth" });
+  }, [focusIndex, focusOpen]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
@@ -36,46 +39,35 @@ export function SourcePanel({
     });
 
   return (
-    <aside className="animate-source-from-right fixed inset-y-0 right-0 z-[100] flex w-full flex-col border-l border-slate-200 bg-white shadow-2xl dark:border-zinc-800 dark:bg-zinc-950 sm:w-[30rem] lg:static lg:z-10 lg:shrink-0 lg:self-stretch lg:shadow-none">
-      <div className="flex items-center justify-between gap-4 border-b border-slate-200 px-5 py-4 dark:border-zinc-800">
-        <h2 className="flex items-center gap-2 text-base font-semibold">
-          <FileText className="h-4 w-4 text-[#1d76bc] dark:text-sky-300" />
-          Sources
-          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#e9f3fc] px-1.5 text-xs font-semibold text-[#1d76bc] dark:bg-[#1d76bc]/20 dark:text-sky-300">
-            {sources.length}
-          </span>
-        </h2>
-        <button type="button" onClick={onClose} aria-label="Close sources" className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-zinc-800">
-          <X className="h-4 w-4" />
+    <aside aria-label="Sources" className="animate-source-from-right fixed inset-y-0 right-0 z-50 flex w-full flex-col overflow-hidden border-l border-line bg-surface sm:w-[27rem] xl:static xl:z-auto xl:my-2 xl:mr-2 xl:shrink-0 xl:rounded-xl xl:border">
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-line pl-5 pr-2">
+        <h2 className="text-sm font-medium">Sources for this answer</h2>
+        <button type="button" onClick={onClose} aria-label="Close sources" title="Close" className="rounded-lg p-2 text-muted pointer-coarse:p-3 hover:bg-sunken hover:text-ink">
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
-      <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto py-2">
+      <div ref={listRef} className="thin-scrollbar relative min-h-0 flex-1 divide-y divide-line overflow-y-auto px-5 pb-8">
         {sources.map((source, index) => (
-          <div
+          <section
             key={source.id}
             ref={(element) => {
               refs.current[index] = element;
             }}
-            className="mx-3 my-2 overflow-hidden rounded-xl border border-slate-200 bg-slate-50/60 dark:border-zinc-800 dark:bg-zinc-900/40"
           >
-            <button type="button" onClick={() => toggle(index)} aria-expanded={open.has(index)} className="flex w-full items-start gap-2.5 px-4 py-3.5 text-left">
-              <ChevronDown className={`mt-1 h-4 w-4 shrink-0 text-slate-500 transition-transform dark:text-zinc-400 ${open.has(index) ? "" : "-rotate-90"}`} />
-              <span className="min-w-0 flex-1 truncate text-base font-semibold text-[#1d76bc] dark:text-sky-300" title={source.topic}>
-                {index + 1}. {source.topic}
+            <button type="button" onClick={() => toggle(index)} aria-expanded={open.has(index)} className="flex w-full items-start gap-3 py-4 text-left hover:text-accent">
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-medium leading-snug">{source.topic}</span>
+                {source.subheadings.length > 0 && <span className="mt-0.5 block text-sm text-muted">{source.subheadings.join(", ")}</span>}
               </span>
-              <span className="shrink-0 self-center border-l border-slate-300 pl-2.5 text-xs font-medium tabular-nums text-[#1d76bc] dark:border-zinc-700 dark:text-sky-300">
-                {source.score.toFixed(3)}
-              </span>
+              <span className="mt-0.5 shrink-0 text-xs tabular-nums text-muted" title="Relevance score">{source.score.toFixed(3)}</span>
+              <ChevronDown className={`mt-1 h-4 w-4 shrink-0 text-muted transition-transform ${open.has(index) ? "rotate-180" : ""}`} aria-hidden="true" />
             </button>
             {open.has(index) && (
-              <div className="border-t border-slate-200 bg-white px-4 pt-4 pb-5 text-slate-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-300">
-                {source.subheadings.length > 0 && (
-                  <p className="mb-3 text-sm text-slate-500 dark:text-zinc-400">{source.subheadings.join(" > ")}</p>
-                )}
+              <div className="pb-6">
                 <Markdown text={source.text} />
               </div>
             )}
-          </div>
+          </section>
         ))}
       </div>
     </aside>

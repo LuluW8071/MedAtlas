@@ -6,6 +6,7 @@ import { useMongo } from './helper/mongo_lifecycle.js';
 
 useMongo();
 
+const owner = 'account-1';
 async function rowsFor(email: string) {
   const { getDb } = await import('../src/service/clients/mongo_client.js');
   return getDb().collection<{ appointmentAt: number; status: string }>('appointments').find({ email: email.toLowerCase() }).toArray();
@@ -27,6 +28,10 @@ function futureOffset(): number {
   return 7 + Math.floor(Math.random() * 40);
 }
 
+function startAt(offsetDays: number): string {
+  return `${futureDate(offsetDays)}T${appointmentTime()}`;
+}
+
 function patientName(): string {
   return `Patient ${randomUUID().slice(0, 8)}`;
 }
@@ -38,20 +43,19 @@ function email(): string {
 test('cancellation changes one matching scheduled appointment and is not repeatable', async () => {
   const { bookAppointment, cancelAppointment } = await import('../src/service/appointments.js');
   const patientEmail = email();
-  const booking = await bookAppointment({
+  const booking = await bookAppointment({ userId: owner,
     name: patientName(),
     email: patientEmail,
-    appointmentDate: futureDate(futureOffset()),
-    appointmentTime: appointmentTime(),
+    startAt: startAt(futureOffset()),
   });
   assert.equal(booking.ok, true);
 
-  const cancellation = await cancelAppointment(patientEmail.toUpperCase());
+  const cancellation = await cancelAppointment(patientEmail.toUpperCase(), owner);
   assert.equal(cancellation.ok, true);
   const [stored] = await rowsFor(patientEmail);
   assert.equal(stored?.status, 'cancelled');
 
-  const repeated = await cancelAppointment(patientEmail);
+  const repeated = await cancelAppointment(patientEmail, owner);
   assert.equal(repeated.ok, false);
 });
 
@@ -59,15 +63,15 @@ test('ambiguous email matches fail without changing appointments', async () => {
   const { bookAppointment, cancelAppointment, rescheduleAppointment } = await import('../src/service/appointments.js');
   const patientEmail = email();
   const original = [
-    { appointmentDate: futureDate(futureOffset()), appointmentTime: appointmentTime() },
-    { appointmentDate: futureDate(futureOffset() + 50), appointmentTime: appointmentTime() },
+    { startAt: startAt(futureOffset()) },
+    { startAt: startAt(futureOffset() + 50) },
   ];
   for (const value of original) {
-    assert.equal((await bookAppointment({ name: patientName(), email: patientEmail, ...value })).ok, true);
+    assert.equal((await bookAppointment({ userId: owner, name: patientName(), email: patientEmail, ...value })).ok, true);
   }
 
-  assert.equal((await cancelAppointment(patientEmail)).ok, false);
-  assert.equal((await rescheduleAppointment(patientEmail, futureDate(futureOffset() + 100), appointmentTime())).ok, false);
+  assert.equal((await cancelAppointment(patientEmail, owner)).ok, false);
+  assert.equal((await rescheduleAppointment(patientEmail, startAt(futureOffset() + 100), owner)).ok, false);
   const matches = await rowsFor(patientEmail);
   assert.equal(matches.length, 2);
   assert.ok(matches.every(appointment => appointment.status === 'scheduled'));
@@ -77,7 +81,7 @@ test('rescheduling without a matching appointment does not create one', async ()
   const { rescheduleAppointment } = await import('../src/service/appointments.js');
   const patientEmail = email();
 
-  const result = await rescheduleAppointment(patientEmail, futureDate(futureOffset()), appointmentTime());
+  const result = await rescheduleAppointment(patientEmail, startAt(futureOffset()), owner);
   assert.equal(result.ok, false);
   assert.equal((await rowsFor(patientEmail)).length, 0);
 });
@@ -87,19 +91,15 @@ test('unavailable reschedule preserves original appointment and creates no repla
   const patientEmail = email();
   const blockingEmail = email();
   const originalInput = {
-    appointmentDate: futureDate(futureOffset()),
-    appointmentTime: appointmentTime(),
+    startAt: startAt(futureOffset()),
   };
-  const target = {
-    appointmentDate: futureDate(futureOffset() + 50),
-    appointmentTime: appointmentTime(),
-  };
-  const original = await bookAppointment({ name: patientName(), email: patientEmail, ...originalInput });
-  const blocking = await bookAppointment({ name: patientName(), email: blockingEmail, ...target });
+  const target = { startAt: startAt(futureOffset() + 50) };
+  const original = await bookAppointment({ userId: owner, name: patientName(), email: patientEmail, ...originalInput });
+  const blocking = await bookAppointment({ userId: owner, name: patientName(), email: blockingEmail, ...target });
   assert.equal(original.ok, true);
   assert.equal(blocking.ok, true);
 
-  const result = await rescheduleAppointment(patientEmail, target.appointmentDate, target.appointmentTime);
+  const result = await rescheduleAppointment(patientEmail, target.startAt, owner);
   assert.equal(result.ok, false);
 
   const rows = await rowsFor(patientEmail);
@@ -109,24 +109,32 @@ test('unavailable reschedule preserves original appointment and creates no repla
 });
 
 test('successful reschedule updates matching appointment in place', async () => {
-  const { bookAppointment, rescheduleAppointment, parseAppointmentDate } = await import('../src/service/appointments.js');
+  const { bookAppointment, rescheduleAppointment, parseStartAt } = await import('../src/service/appointments.js');
   const patientEmail = email();
-  const original = await bookAppointment({
+  const original = await bookAppointment({ userId: owner,
     name: patientName(),
     email: patientEmail,
-    appointmentDate: futureDate(futureOffset()),
-    appointmentTime: appointmentTime(),
+    startAt: startAt(futureOffset()),
   });
   assert.equal(original.ok, true);
 
-  const newDate = futureDate(futureOffset() + 50);
-  const newTime = appointmentTime();
-  const result = await rescheduleAppointment(patientEmail, newDate, newTime);
+  const newStart = startAt(futureOffset() + 50);
+  const result = await rescheduleAppointment(patientEmail, newStart, owner);
   assert.equal(result.ok, true);
   assert.equal(result.previousAppointmentAt, original.appointmentAt);
-  assert.equal(result.appointmentAt, parseAppointmentDate(newDate, newTime)?.toISOString());
+  assert.equal(result.appointmentAt, parseStartAt(newStart)?.toISOString());
 
   const rows = await rowsFor(patientEmail);
   assert.equal(rows.length, 1);
   assert.equal(rows[0]?.appointmentAt, Date.parse(result.appointmentAt!));
+});
+
+test('another account cannot see, cancel or move a booking by knowing the email', async () => {
+  const { bookAppointment, cancelAppointment, listScheduled, rescheduleAppointment } = await import('../src/service/appointments.js');
+  const patientEmail = email();
+  assert.equal((await bookAppointment({ userId: owner, name: patientName(), email: patientEmail, startAt: startAt(futureOffset() + 200) })).ok, true);
+  assert.equal((await listScheduled(patientEmail, 'account-2')).appointments.length, 0);
+  assert.equal((await cancelAppointment(patientEmail, 'account-2')).ok, false);
+  assert.equal((await rescheduleAppointment(patientEmail, startAt(futureOffset() + 300), undefined)).ok, false);
+  assert.equal((await listScheduled(patientEmail, owner)).appointments.length, 1);
 });

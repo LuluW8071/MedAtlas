@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { AIMessage, HumanMessage } from '@langchain/core/messages';
+import { AIMessage, HumanMessage, ToolMessage } from '@langchain/core/messages';
 
-import { hasPendingClarification, isObviousChitchat, routerShortcut } from '../src/agent/nodes/router_shortcuts.js';
+import { hasPendingClarification, isBookingFollowUp, isObviousChitchat, routerShortcut } from '../src/agent/nodes/router_shortcuts.js';
 import { routeAfterProbe } from '../src/agent/nodes/truncate_history_node.js';
 import { newUserTurnsSince } from '../src/agent/nodes/summarize_history.js';
 import type { AgentState } from '../src/agent/state.js';
@@ -25,7 +25,9 @@ test('a greeting followed by a real question is not chitchat', () => {
 test('an exact follow-up click skips the router LLM and goes to retrieval', () => {
   const followup = 'What causes strep throat?';
   const shortcut = routerShortcut(state([new HumanMessage('hi'), new AIMessage('Hello'), new HumanMessage(followup)], [followup]));
-  assert.deepEqual(shortcut, { route: 'knowledge_base', query: followup });
+  assert.deepEqual(shortcut, { route: 'knowledge_base', query: followup, scopeTopics: [] });
+  const scoped = routerShortcut({ ...state([new HumanMessage('hi'), new AIMessage('Hello'), new HumanMessage(followup)], [followup]), followupTopics: ['Strep Throat', 'Sore Throat'] } as AgentState);
+  assert.deepEqual(scoped?.scopeTopics, ['Strep Throat', 'Sore Throat']);
 });
 
 test('an edited follow-up still goes to the router LLM', () => {
@@ -62,4 +64,14 @@ test('a date or time change after an appointment turn routes to appointment', ()
   assert.equal(routerShortcut(state([booked, new HumanMessage(text)]))?.route, 'appointment');
   assert.equal(routerShortcut(state([new AIMessage('Anemia is low red cells.'), new HumanMessage(text)])), null);
   assert.equal(routerShortcut(state([booked, new HumanMessage('what causes anemia?')])), null);
+});
+
+test('a short statement after a turn that ran booking tools stays on appointment', () => {
+  const call = { name: 'save_booking_detail', args: {}, id: 'c1', type: 'tool_call' as const };
+  const turn = [new HumanMessage('Shashin, a@b.co'), new AIMessage({ content: '', tool_calls: [call] }), new ToolMessage({ tool_call_id: 'c1', content: '{"ok":true}' }), new AIMessage('Shall I book it?')];
+  for (const text of ['yes', 'yes go ahead', 'can you save it again', 'book it again']) {
+    assert.equal(routerShortcut(state([...turn, new HumanMessage(text)]))?.route, 'appointment', text);
+  }
+  for (const text of ['is it painful?', 'thanks', 'bye']) assert.notEqual(routerShortcut(state([...turn, new HumanMessage(text)]))?.route, 'appointment', text);
+  assert.equal(isBookingFollowUp([new HumanMessage('hi'), new AIMessage('Hello'), new HumanMessage('yes')], 'yes'), false);
 });

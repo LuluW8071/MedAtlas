@@ -74,7 +74,6 @@ test('rejoins paragraphs broken mid-sentence', () => {
   assert.match(chunk.content, /patients with severe disease\./);
 });
 
-/** One token per word keeps budgets easy to reason about. */
 const words = (text: string) => text.split(/\s+/).filter(Boolean).length;
 
 test('splits oversized text on sentence boundaries and overlaps whole sentences', () => {

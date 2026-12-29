@@ -1,28 +1,26 @@
-/** Cohere or Gemini Decisions reranking over fused hybrid candidates. */
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { decisions, estimateTokens } from './gemini_decisions.js';
+import { stripStopWords } from './strip_stopwords.js';
 import type { RetrievedChunk } from './retrieve.js';
 
-const RELEVANCE_LEVELS = [
+export const RELEVANCE_LEVELS = [
   'Unrelated: does not address the question.',
   'Same general topic but does not help answer the question.',
   'Partly answers the question or gives only background.',
   'Mostly answers the question.',
   'Directly and fully answers the question.',
 ];
-/** One Decisions call scoring every candidate 0-4 against the query. */
 async function geminiScores(query: string, candidates: RetrievedChunk[]): Promise<number[]> {
   const questions = Object.fromEntries(candidates.map((chunk, i) => [`c${i}`, {
     type: 'score',
-    instructions: `Question: ${query}\n\nPassage (topic: ${chunk.topic}):\n${chunk.text}\n\nHow well does this passage answer the question?`,
+    instructions: `Question: ${query}\n\nPassage (topic: ${chunk.topic}):\n${stripStopWords(chunk.text)}\n\nHow well does this passage answer the question?`,
     criteria: RELEVANCE_LEVELS,
   }]));
-  const answers = await decisions<{ score: number }>(query, questions, estimateTokens(JSON.stringify(questions)) + estimateTokens(query));
+  const answers = await decisions<{ score: number }>(query, questions, estimateTokens(JSON.stringify(questions)) + estimateTokens(query), undefined, 'gemini-decision-2');
   return candidates.map((_, i) => answers[`c${i}`].score);
 }
 
-/** Rerank with the configured reranker; on failure keep fused order so chat stays available. */
 export async function rerank(query: string, candidates: RetrievedChunk[], topN: number): Promise<RetrievedChunk[]> {
   if (candidates.length === 0) return [];
   if (env.reranker === 'gemini') {

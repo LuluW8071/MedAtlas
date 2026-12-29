@@ -1,4 +1,3 @@
-/** Generation-quality eval on saved retrieval results: reuses the stored hybrid+rerank top 5, expands to full sections like production, generates with the production writer prompt, then judges each answer with the app's chat model. Run from server/: bun scripts/generation_eval.ts [--results eval/gale_eval_v1.results.rerank-gemini.json] [--difficulty easy] [--limit 50] [--out eval/generation_eval.json] [--only-judge]. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { z } from 'zod';
@@ -58,6 +57,19 @@ async function judge(prompt: string) {
 type Row = { id: string; question: string; reference: string; answer: string; context: string; sections: number; judge?: z.infer<typeof judgeSchema> };
 
 async function generate(): Promise<Row[]> {
+  const reuse = flag('contexts', '');
+  if (reuse) {
+    const saved = (JSON.parse(readFileSync(reuse, 'utf8')) as { rows: Row[] }).rows.slice(0, Number(flag('limit', '50')));
+    const rows: Row[] = [];
+    for (const item of saved) {
+      const response = await generationModel.invoke([
+        { role: 'system', content: await buildRefinerPrompt(item.context, item.question) },
+        { role: 'user', content: item.question },
+      ]);
+      rows.push({ id: item.id, question: item.question, reference: item.reference, answer: messageText(response), context: item.context, sections: item.sections });
+    }
+    return rows;
+  }
   const results = JSON.parse(readFileSync(flag('results', 'eval/gale_eval_v1.results.rerank-gemini.json'), 'utf8')) as {
     queries: Array<{ id: string; query: string; difficulty: string; answer: string; retrieved: Array<{ chunkId: string }> }>;
   };

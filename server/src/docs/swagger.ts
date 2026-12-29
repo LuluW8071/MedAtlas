@@ -90,8 +90,6 @@ registry.registerPath({
   responses: { 204: { description: 'Session ended' } },
 });
 
-const redisListResponseSchema = z.record(z.string(), z.unknown());
-
 registry.registerPath({
   method: 'post',
   path: '/agent/invoke',
@@ -110,7 +108,7 @@ registry.registerPath({
       content: {
         'text/event-stream': {
           schema: z.string().openapi({
-            description: 'SSE events: start, reasoning (router thinking tokens), token, replace ({ text }: grounding withdrew the streamed answer, show this instead), sources, suggestions ({ text, query } items: text is the label shown, query is the question a click sends), done, or error. sources and done include retrieved citation chunks. suggestions ({ suggestions: string[] }) carries up to 3 follow-up questions; done also includes suggestions.',
+            description: 'SSE events: start, reasoning (router thinking tokens), token, answered (the text is complete; checks and follow-ups still run until done), replace ({ text }: grounding withdrew the streamed answer, show this instead), sources, suggestions ({ text, query } items: text is the label shown, query is the question a click sends), done, or error. sources and done include retrieved citation chunks. suggestions ({ suggestions: string[] }) carries up to 3 follow-up questions; done also includes suggestions.',
           }),
         },
       },
@@ -149,55 +147,6 @@ registry.registerPath({
   responses: {
     200: { description: 'Account conversations', content: { 'application/json': { schema: conversationsResponseSchema } } },
     401: { description: 'Authentication required', content: { 'application/json': { schema: errorSchema } } },
-  },
-});
-
-registry.registerPath({
-  method: 'get',
-  path: '/redis',
-  tags: ['Redis'],
-  summary: 'List Redis contents',
-  request: {
-    query: z.object({
-      key: z.string().min(1).optional().openapi({
-        description: 'Exact Redis key to return',
-      }),
-    }),
-  },
-  responses: {
-    200: {
-      description: 'Redis key-value contents',
-      content: { 'application/json': { schema: redisListResponseSchema } },
-    },
-    500: { description: 'Redis listing failed' },
-  },
-});
-
-registry.registerPath({
-  method: 'delete',
-  path: '/redis',
-  tags: ['Redis'],
-  summary: 'Clear Redis contents',
-  request: {
-    query: z.object({
-      key: z.string().min(1).optional().openapi({
-        description: 'Delete only this Redis key; omit to clear the database',
-      }),
-    }),
-  },
-  responses: {
-    200: {
-      description: 'Redis contents cleared',
-      content: {
-        'application/json': {
-          schema: z.union([
-            z.object({ message: z.string() }),
-            z.object({ key: z.string(), deleted: z.number().int().nonnegative() }),
-          ]),
-        },
-      },
-    },
-    500: { description: 'Redis clear failed' },
   },
 });
 
@@ -341,7 +290,6 @@ registry.registerPath({
   responses: { 200: { description: 'OpenAPI document' } },
 });
 
-/** Build OpenAPI document using active HTTP port. */
 export function createOpenApiDocument(port: number) {
   return new OpenApiGeneratorV3(registry.definitions).generateDocument({
     openapi: '3.0.3',
