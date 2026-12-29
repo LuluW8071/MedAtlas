@@ -45,6 +45,8 @@ export interface AppointmentResult {
   previousAppointmentAt?: string;
 }
 
+const SIGN_IN = 'Please sign in to see or change appointments.';
+
 const emailSchema = z.string().trim().email().max(254);
 
 function zonedParts(date: Date): DateParts & { hour: number; minute: number; second: number } {
@@ -128,10 +130,11 @@ function overlappingAppointment(start: number, end: number, excludeId?: ObjectId
   };
 }
 
-export async function listScheduled(emailInput: string): Promise<{ ok: boolean; message: string; appointments: Array<{ id: string; name: string; startsAt: string; when: string }> }> {
+export async function listScheduled(emailInput: string, userId: string | undefined): Promise<{ ok: boolean; message: string; appointments: Array<{ id: string; name: string; startsAt: string; when: string }> }> {
   const email = normalizedEmail(emailInput);
   if (!email) return { ok: false, message: 'A valid email address is required.', appointments: [] };
-  const rows = await appointments().find({ status: 'scheduled', email }).sort({ appointmentAt: 1 }).limit(10).toArray();
+  if (!userId) return { ok: false, message: SIGN_IN, appointments: [] };
+  const rows = await appointments().find({ status: 'scheduled', email, userId }).sort({ appointmentAt: 1 }).limit(10).toArray();
   return {
     ok: true,
     message: rows.length ? `${rows.length} scheduled appointment(s) found.` : 'No scheduled appointment was found for that email address.',
@@ -139,13 +142,13 @@ export async function listScheduled(emailInput: string): Promise<{ ok: boolean; 
   };
 }
 
-async function scheduledFor(email: string, appointmentId?: string): Promise<{ appointment?: AppointmentDoc; error?: string }> {
+async function scheduledFor(email: string, userId: string, appointmentId?: string): Promise<{ appointment?: AppointmentDoc; error?: string }> {
   if (appointmentId) {
     if (!ObjectId.isValid(appointmentId)) return { error: 'That appointment could not be found.' };
-    const match = await appointments().findOne({ _id: new ObjectId(appointmentId), status: 'scheduled', email });
+    const match = await appointments().findOne({ _id: new ObjectId(appointmentId), status: 'scheduled', email, userId });
     return match ? { appointment: match } : { error: 'That appointment could not be found for this email address.' };
   }
-  const matches = await appointments().find({ status: 'scheduled', email }).limit(2).toArray();
+  const matches = await appointments().find({ status: 'scheduled', email, userId }).limit(2).toArray();
   if (matches.length === 0) return { error: 'No scheduled appointment was found for that email address.' };
   if (matches.length > 1) return { error: 'Multiple scheduled appointments match that email address. List them and ask the user which one.' };
   return { appointment: matches[0] };
@@ -183,11 +186,13 @@ export async function bookAppointment(input: AppointmentInput, now = new Date())
   };
 }
 
-export async function cancelAppointment(emailInput: string, appointmentId?: string): Promise<AppointmentResult> {
+export async function cancelAppointment(emailInput: string, userId: string | undefined, appointmentId?: string): Promise<AppointmentResult> {
   const email = normalizedEmail(emailInput);
   if (!email) return { ok: false, message: 'A valid email address is required.' };
 
-  const { appointment, error } = await scheduledFor(email, appointmentId);
+  if (!userId) return { ok: false, message: SIGN_IN };
+
+  const { appointment, error } = await scheduledFor(email, userId, appointmentId);
   if (!appointment) return { ok: false, message: error! };
 
   const updated = await appointments().updateOne({ _id: appointment._id, status: 'scheduled' }, { $set: { status: 'cancelled' } });
@@ -204,13 +209,16 @@ export async function cancelAppointment(emailInput: string, appointmentId?: stri
 export async function rescheduleAppointment(
   emailInput: string,
   startAt: string,
+  userId: string | undefined,
   now = new Date(),
   appointmentId?: string,
 ): Promise<AppointmentResult> {
   const email = normalizedEmail(emailInput);
   if (!email) return { ok: false, message: 'A valid email address is required.' };
 
-  const found = await scheduledFor(email, appointmentId);
+  if (!userId) return { ok: false, message: SIGN_IN };
+
+  const found = await scheduledFor(email, userId, appointmentId);
   if (!found.appointment) return { ok: false, message: found.error! };
   const appointment = found.appointment;
 

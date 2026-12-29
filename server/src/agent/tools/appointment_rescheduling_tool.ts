@@ -2,7 +2,7 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 
 import { rescheduleAppointment } from '../../service/appointments.js';
-import { afterWrite, confirmationGate } from './booking_context.js';
+import { afterWrite, confirmationGate, toolContext } from './booking_context.js';
 
 export const appointmentReschedulingTool = tool(
   async ({ email, startAt, appointmentId }, config) => {
@@ -22,7 +22,7 @@ export const appointmentReschedulingTool = tool(
     const blocked = await confirmationGate(config, { action: 'reschedule', email: email!, startAt, appointmentId });
     if (blocked) return blocked;
 
-    const result = await rescheduleAppointment(email!, startAt!, new Date(), appointmentId);
+    const result = await rescheduleAppointment(email!, startAt!, toolContext(config).userId, new Date(), appointmentId);
     await afterWrite(config, result.ok);
     return JSON.stringify(result);
   },

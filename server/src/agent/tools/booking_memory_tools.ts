@@ -2,7 +2,7 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 
 import { listScheduled } from '../../service/appointments.js';
-import { personKey, saveDetail, setPending } from '../../service/booking_memory.js';
+import { NOTE_PLACEHOLDER, personKey, saveDetail, setPending } from '../../service/booking_memory.js';
 import { toolContext } from './booking_context.js';
 
 export const saveBookingDetailTool = tool(
@@ -27,6 +27,7 @@ export const askConfirmationTool = tool(
   async ({ action, person, email, startAt, appointmentId }, config) => {
     const { threadId, humanCount } = toolContext(config);
     if (!threadId) return JSON.stringify({ ok: false, message: 'No active chat.' });
+    if (action === 'remember' && startAt === NOTE_PLACEHOLDER) return JSON.stringify({ ok: false, message: 'Pass the note text itself, in the user\'s words.' });
     await setPending(threadId, { action, person: personKey(person), email, startAt, appointmentId, askedAtHumanCount: humanCount });
     return JSON.stringify({ ok: true, message: 'Now tell the user these exact details in one natural sentence and ask for a clear yes. Do not run the action yet.' });
   },
@@ -34,7 +35,7 @@ export const askConfirmationTool = tool(
     name: 'ask_confirmation',
     description: 'Call this before any booking, cancellation or reschedule, with the exact details you will use. Then ask the user to confirm in your reply. The action tool only works after the user answers yes to these same details.',
     schema: z.object({
-      action: z.enum(['book', 'cancel', 'reschedule']),
+      action: z.enum(['book', 'cancel', 'reschedule', 'remember', 'forget']),
       person: z.string().trim().min(1),
       email: z.string().trim().min(1),
       startAt: z.string().trim().optional().describe('New or requested start, ISO 8601 local time'),
@@ -44,7 +45,7 @@ export const askConfirmationTool = tool(
 );
 
 export const findAppointmentsTool = tool(
-  async ({ email }) => JSON.stringify(await listScheduled(email)),
+  async ({ email }, config) => JSON.stringify(await listScheduled(email, toolContext(config).userId)),
   {
     name: 'find_appointments',
     description: 'List the scheduled appointments for an email address, with ids. Use before cancelling or rescheduling so the exact booking is identified. If several come back, ask the user which one.',

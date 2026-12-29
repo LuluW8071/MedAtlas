@@ -2,7 +2,7 @@ import { tool } from '@langchain/core/tools';
 import { z } from 'zod';
 
 import { deleteNotes, healthNotesEnabled, listNotes, saveNote, updateNote } from '../../service/health_context.js';
-import { personKey } from '../../service/booking_memory.js';
+import { NOTE_PLACEHOLDER, personKey } from '../../service/booking_memory.js';
 import { afterWrite, confirmationGate, toolContext } from './booking_context.js';
 
 const needSignIn = JSON.stringify({ ok: false, message: 'Saved health notes are only available to a signed-in account. A name or email typed in chat does not count.' });
@@ -52,6 +52,7 @@ export const updateHealthNoteTool = tool(
     const userId = accountOrNothing(config);
     if (!userId) return needSignIn;
     if (!healthNotesEnabled()) return disabled;
+    if (text === NOTE_PLACEHOLDER) return JSON.stringify({ ok: false, message: 'Pass the corrected note text itself.' });
     return JSON.stringify({ ok: await updateNote(userId, id, text), message: 'Updated if the note exists for this account.' });
   },
   {
@@ -66,11 +67,16 @@ export const deleteHealthNotesTool = tool(
     const userId = accountOrNothing(config);
     if (!userId) return needSignIn;
     if (!healthNotesEnabled()) return disabled;
-    return JSON.stringify({ ok: true, removed: await deleteNotes(userId, { id, person: person ? personKey(person) : undefined }) });
+    const who = person ? personKey(person) : 'all';
+    const blocked = await confirmationGate(config, { action: 'forget', email: who, startAt: id });
+    if (blocked) return blocked;
+    const removed = await deleteNotes(userId, { id, person: person ? who : undefined });
+    await afterWrite(config, true);
+    return JSON.stringify({ ok: true, removed });
   },
   {
     name: 'delete_health_notes',
-    description: 'Delete saved health notes when the user asks to forget them: one note by id, everything about one person, or, with neither given, everything saved for the account. Run it as soon as the user clearly asks.',
+    description: 'Delete saved health notes when the user asks to forget them: one note by id, everything about one person, or, with neither given, everything saved for the account. Deletion cannot be undone: first say what will be deleted, call ask_confirmation with action "forget" (email = the person label or "all", startAt = the note id if deleting one), and wait for a clear yes.',
     schema: z.object({ id: z.string().trim().optional(), person: z.string().trim().optional() }),
   },
 );

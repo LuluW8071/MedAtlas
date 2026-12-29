@@ -2,11 +2,12 @@ import { AIMessage, ToolMessage, type BaseMessage } from '@langchain/core/messag
 import type { RunnableConfig } from '@langchain/core/runnables';
 import type { StructuredToolInterface } from '@langchain/core/tools';
 
+import { env } from '../../config/env.js';
 import { logger } from '../../config/logger.js';
 import { contextMessages } from '../context.js';
 import { bookingModel } from '../model.js';
 import { messageText } from '../message_text.js';
-import { renderMemory, readMemory, touchMemory, type BookingMemory } from '../../service/booking_memory.js';
+import { NOTE_PLACEHOLDER, pendingNote, renderMemory, readMemory, touchMemory, type BookingMemory } from '../../service/booking_memory.js';
 import { buildBookingPrompt } from '../prompt/prompt_loader.js';
 import { bookingTools } from '../tools/index.js';
 import type { AgentState } from '../state.js';
@@ -80,6 +81,33 @@ function confirmedAppointmentContext(messages: AgentState['messages']): string {
   return [...appointments.values()].join('\n');
 }
 
+function redactArgs(call: NonNullable<AIMessage['tool_calls']>[number]) {
+  const key = call.name === 'save_health_note' || call.name === 'update_health_note' ? 'text'
+    : call.name === 'ask_confirmation' && call.args.action === 'remember' ? 'startAt' : undefined;
+  if (!key) return call;
+  const args: Record<string, unknown> = { ...call.args, [key]: NOTE_PLACEHOLDER };
+  if (call.name === 'ask_confirmation') delete args.appointmentId;
+  return { ...call, args };
+}
+
+export function redactTurn(turn: BaseMessage[]): BaseMessage[] {
+  return turn.map(message => {
+    if (message instanceof AIMessage) {
+      if (!message.tool_calls?.length && !message.invalid_tool_calls?.length) return message;
+      return new AIMessage({ id: message.id, content: messageText(message), tool_calls: (message.tool_calls ?? []).map(redactArgs), usage_metadata: message.usage_metadata });
+    }
+    if (!(message instanceof ToolMessage) || message.name !== 'get_health_notes') return message;
+    let content: string;
+    try {
+      const result = JSON.parse(messageText(message)) as { notes?: Array<Record<string, unknown>> };
+      content = JSON.stringify({ ...result, notes: result.notes?.map(note => ({ ...note, text: NOTE_PLACEHOLDER })) });
+    } catch {
+      content = NOTE_PLACEHOLDER;
+    }
+    return new ToolMessage({ id: message.id, tool_call_id: message.tool_call_id, name: message.name, content });
+  });
+}
+
 async function loadMemory(threadId: string | undefined): Promise<BookingMemory> {
   if (!threadId) return { people: {} };
   try {
@@ -106,23 +134,27 @@ export async function bookingNode(state: AgentState, config?: RunnableConfig) {
   logger.info({ messageCount: state.messages.length }, 'booking node start');
 
   const threadId = (config?.configurable as { thread_id?: string } | undefined)?.thread_id;
-  const humanCount = state.messages.filter(message => message.type === 'human').length;
-  const toolConfig: RunnableConfig = { ...config, configurable: { ...config?.configurable, humanCount } };
+  const humans = state.messages.filter(message => message.type === 'human');
+  const humanCount = humans.length;
+  const lastReply = humans.length ? messageText(humans.at(-1)!) : '';
+  const toolConfig: RunnableConfig = { ...config, configurable: { ...config?.configurable, humanCount, lastReply } };
 
   const basePrompt = await buildBookingPrompt(state.guardrailNotice);
   const history = contextMessages(state);
   const appointmentContext = confirmedAppointmentContext(history);
   const memory = await loadMemory(threadId);
+  const note = threadId ? pendingNote(threadId, memory.pending) : undefined;
   const systemPrompt = [
     basePrompt,
     `## Known so far (this chat, last hour)\n${renderMemory(memory)}\nNever ask again for anything listed here. If the user corrects a value, save the new one with save_booking_detail and acknowledge the change. If it is unclear which person or which detail they mean, ask.`,
+    note && `## Note awaiting the user's yes or no\nIf they say yes, call save_health_note with exactly this text: ${JSON.stringify(note)}`,
     appointmentContext && `## Confirmed appointment context\n${appointmentContext}\nUse this verified conversation context when the latest request refers to one of these appointments. Ask for identifying information only when context remains ambiguous.`,
   ].filter(Boolean).join('\n\n');
 
   const turn: BaseMessage[] = [];
   for (let step = 0; step < MAX_STEPS; step += 1) {
     let response: AIMessage = await modelWithTools.invoke([{ role: 'system', content: systemPrompt }, ...history, ...turn]);
-    if (!response.tool_calls?.length && TOOL_MARKUP.test(messageText(response))) {
+    if (env.modelProvider === 'local' && !response.tool_calls?.length && TOOL_MARKUP.test(messageText(response))) {
       const parsed = parseMarkupCalls(messageText(response));
       response = parsed.length
         ? new AIMessage({ content: '', tool_calls: parsed })
@@ -140,5 +172,5 @@ export async function bookingNode(state: AgentState, config?: RunnableConfig) {
   const reply = (last && last.type === 'ai' ? messageText(last) : '') || 'Sorry, something went wrong. Could you try again?';
   logger.info({ steps: turn.length, tools: turn.flatMap(message => (message instanceof AIMessage ? message.tool_calls ?? [] : [])).map(call => call.name) }, 'booking node done');
 
-  return { messages: turn, retrievedContext: '', refinedContext: reply, citations: [] };
+  return { messages: redactTurn(turn), retrievedContext: '', refinedContext: reply, citations: [] };
 }

@@ -63,9 +63,16 @@ test('clearPending removes only the confirmation', { skip }, async () => {
 test('confirmation gate: needs an ask, identical details and a later user reply', () => {
   const pending = { action: 'book' as const, person: 'self', email: 'Sam@Example.com', startAt: '2026-12-20T15:00', askedAtHumanCount: 3 };
   const call = { action: 'book' as const, email: 'sam@example.com', startAt: '2026-12-20T15:00' };
-  assert.match(confirmationProblem(undefined, call, 4)!, /not been asked/);
-  assert.match(confirmationProblem(pending, { ...call, startAt: '2026-12-20T16:00' }, 4)!, /differ/);
-  assert.match(confirmationProblem(pending, { ...call, action: 'cancel' }, 4)!, /differ/);
-  assert.match(confirmationProblem(pending, call, 3)!, /not replied/);
-  assert.equal(confirmationProblem(pending, call, 4), undefined);
+  assert.match(confirmationProblem(undefined, call, 4, 'yes')!, /not been asked/);
+  assert.match(confirmationProblem(pending, { ...call, startAt: '2026-12-20T16:00' }, 4, 'yes')!, /differ/);
+  assert.match(confirmationProblem(pending, { ...call, action: 'cancel' }, 4, 'yes')!, /differ/);
+  assert.match(confirmationProblem(pending, call, 3, 'yes')!, /not replied/);
+  assert.equal(confirmationProblem(pending, call, 4, 'yes'), undefined);
+});
+
+test('only a clear yes runs a confirmed action', () => {
+  const pending = { action: 'cancel' as const, person: 'self', email: 'a@b.co', askedAtHumanCount: 1 };
+  const call = { action: 'cancel' as const, email: 'a@b.co' };
+  for (const reply of ['yes', 'Yes please go ahead', 'ok confirm', 'sure, no problem']) assert.equal(confirmationProblem(pending, call, 2, reply), undefined, reply);
+  for (const reply of ["no, don't cancel", 'what time was it?', 'not yet', 'yes but make it friday', '']) assert.ok(confirmationProblem(pending, call, 2, reply), reply);
 });
