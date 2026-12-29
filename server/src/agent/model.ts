@@ -2,14 +2,15 @@ import { ChatOpenAI } from '@langchain/openai';
 import { agentConfig, type Effort } from '../config/agent_config.js';
 import { env } from '../config/env.js';
 
-function createModel(effort: Effort) {
+function createModel(effort: Effort, writer = false) {
+  const cap = writer && effort === 'none' ? agentConfig.localLlm.generation : undefined;
   if (env.modelProvider === 'local') {
     return new ChatOpenAI({
       model: env.localModel,
       apiKey: env.localApiKey,
       temperature: agentConfig.localLlm.temperature,
-      maxTokens: agentConfig.localLlm.maxTokens[effort],
-      modelKwargs: { chat_template_kwargs: { enable_thinking: effort !== 'none' } },
+      maxTokens: cap?.maxTokens ?? agentConfig.localLlm.maxTokens[effort],
+      modelKwargs: { chat_template_kwargs: { enable_thinking: effort !== 'none' }, ...(cap && { repeat_penalty: cap.repeatPenalty }) },
       configuration: {
         baseURL: `${env.localBaseUrl.replace(/\/+$/, '')}/v1`,
         defaultHeaders: { 'ngrok-skip-browser-warning': '1' },
@@ -33,5 +34,5 @@ export const reasoningRouterModel = createModel(reasoning.router === 'none' ? 'l
 export const bookingModel = createModel(reasoning.booking);
 export const clarifyModel = createModel(reasoning.clarify);
 export const chitchatModel = createModel(reasoning.chitchat);
-export const generationModel = createModel(reasoning.generation);
+export const generationModel = createModel(reasoning.generation, true);
 export const chatModel = createModel('none');

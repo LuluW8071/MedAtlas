@@ -63,6 +63,10 @@ async function hintsFor(state: AgentState) {
 
 const POINTING = /\b(?:this|that|these|those|my)\s+(?:medicine|medication|drug|pill|test|result|results|report|scan|treatment|condition|symptom|symptoms)\b/i;
 
+const POINTER = /\b(?:it|this|that|these|those|them)\b/i;
+
+export const carriedSubject = (query: string, earlier: string[], cited: string[] = []) => earlier.at(-1) ?? (POINTER.test(query) ? cited[0] : undefined);
+
 export function correctRoute(route: z.infer<typeof routeSchema>['route'], latest: string, hints: { topics: unknown[]; sections: string[]; earlierTopics: string[]; humanCount: number }) {
   const named = hints.topics.length > 0 || hints.sections.length > 0;
   if ((route === 'knowledge_base' || route === 'clarify') && !named && inspectUserInput(latest).flagged) return 'chitchat' as const;
@@ -74,7 +78,7 @@ export function correctRoute(route: z.infer<typeof routeSchema>['route'], latest
 export async function routerNode(state: AgentState, config: LangGraphRunnableConfig) {
   const shortcut = routerShortcut(state);
   if (shortcut) {
-    logger.info(shortcut, 'router shortcut');
+    logger.info({ route: shortcut.route, queryLength: shortcut.query.length }, 'router shortcut');
     return { ...shortcut, topicName: '', followups: [], followupLabels: [] };
   }
 
@@ -85,9 +89,9 @@ export async function routerNode(state: AgentState, config: LangGraphRunnableCon
   const latestText = state.messages.filter(message => message.type === 'human').map(messageText).at(-1) ?? decision.query;
   decision.route = correctRoute(decision.route, latestText, { topics: hints.latest.topics, sections: hints.latest.sections, earlierTopics: hints.earlier, humanCount: hints.humanCount });
   const sure = decision.route === 'knowledge_base' ? hints.latest.sure : undefined;
-  logger.info({ ...decision, hintTopics: hints.latest.topics, sections: hints.latest.sections, sure }, 'router decision');
+  logger.info({ route: decision.route, queryLength: decision.query.length, hintTopics: hints.latest.topics.length, sections: hints.latest.sections.length, sure: Boolean(sure) }, 'router decision');
   let query = decision.route === 'knowledge_base' ? repairSpelling(decision.query, state.messages.map(messageText).join(' '), hints.titles) : latestText;
-  const carried = hints.earlier.at(-1);
+  const carried = carriedSubject(query, hints.earlier, state.followupTopics);
   if (decision.route === 'knowledge_base' && carried && !hints.latest.topics.length && !query.toLowerCase().includes(carried.toLowerCase())) query = `${query} (${carried})`;
   return { route: decision.route, query, topicName: (sure ?? decision.topicName).trim(), followups: [], followupLabels: [] };
 }

@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 
+import { wantsDetail } from '../agent/query_hints.js';
 import { agentConfig } from '../config/agent_config.js';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
@@ -8,7 +9,7 @@ import { embedQuery } from './clients/embedding_client.js';
 import { getDb } from './clients/mongo_client.js';
 import { getRedisClient } from './clients/redis_client.js';
 
-const LOGIC_VERSION = 9;
+const LOGIC_VERSION = 11;
 
 interface CacheDoc {
   _id: string;
@@ -86,7 +87,7 @@ const defaultDeps: SemanticDeps = {
 };
 
 export async function semanticLookup(query: string, generation: number, deps: SemanticDeps = defaultDeps): Promise<CacheHit | null> {
-  if (!agentConfig.semanticCache.enabled || !normalizeQuery(query) || hasNegation(query)) return null;
+  if (!agentConfig.semanticCache.enabled || !normalizeQuery(query) || hasNegation(query) || wantsDetail(query)) return null;
   const { threshold } = agentConfig.semanticCache;
   try {
     const points = await deps.search(await deps.embed(query), generation);
@@ -102,7 +103,7 @@ export function keyToUuid(key: string): string {
 }
 
 async function semanticStore(queries: string[], generation: number, answer: string, citations: RetrievedChunk[]) {
-  const fresh = queries.filter(query => !hasNegation(query));
+  const fresh = queries.filter(query => !hasNegation(query) && !wantsDetail(query));
   if (!agentConfig.semanticCache.enabled || !fresh.length) return;
   try {
     const redis = await getRedisClient();

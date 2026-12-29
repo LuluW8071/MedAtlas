@@ -15,6 +15,8 @@ const DEFINITION_PHRASES = ['whats', 'what is', 'what are', 'what s', 'tell me a
 
 const FILLER = new Set(['what', 'whats', 'which', 'who', 'why', 'when', 'where', 'how', 'does', 'did', 'can', 'could', 'would', 'should', 'will', 'there', 'tell', 'about', 'please', 'know', 'want', 'like', 'also', 'some', 'many', 'much', 'long', 'with', 'from', 'have', 'been', 'being', 'your', 'this', 'that', 'them', 'they', 'then', 'hello', 'thanks', 'thank']);
 
+export const wantsDetail = (text: string) => /\b(in (more )?detail|more detail(s|ed)?|detailed|elaborate)\b/i.test(text);
+
 const normalize = (text: string) => text.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const singular = (word: string) => word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
 const tokens = (text: string) => normalize(text).split(' ').filter(word => word && !STOPWORDS.has(word)).map(singular);

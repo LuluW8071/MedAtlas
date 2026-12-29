@@ -71,7 +71,8 @@ test('stripLabels removes Note/Warning labels but keeps the sentence and the blo
 
 test('refiner prompts cap answer length', async () => {
   const { readFileSync } = await import('node:fs');
-  for (const dir of ['cloud', 'local']) assert.match(readFileSync(`src/agent/prompt/${dir}/refiner_node.md`, 'utf8'), /Length limit: default to about 70 words/);
+  assert.match(readFileSync('src/agent/prompt/cloud/refiner_node.md', 'utf8'), /Length limit: default to about 70 words/);
+  assert.match(readFileSync('src/agent/prompt/local/refiner_node.md', 'utf8'), /Length: judge it from the question/);
 });
 
 test('refiner prompts keep sympathy short and facts grounded', async () => {

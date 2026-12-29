@@ -43,6 +43,10 @@ export const AgentState = Annotation.Root({
     reducer: (_, update) => update,
     default: () => [],
   }),
+  answeredQueries: Annotation<string[]>({
+    reducer: (current, update) => [...current, ...update].slice(-20),
+    default: () => [],
+  }),
   followupTopics: Annotation<string[]>({
     reducer: (_, update) => update,
     default: () => [],

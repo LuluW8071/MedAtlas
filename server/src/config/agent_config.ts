@@ -27,6 +27,7 @@ export const agentConfig = {
   },
   localLlm: {
     temperature: Number(process.env.LOCAL_TEMPERATURE ?? 0) || 0,
+    generation: { maxTokens: number('LOCAL_GENERATION_MAX_TOKENS', 600), repeatPenalty: number('LOCAL_REPEAT_PENALTY', 1.1) },
     maxTokens: {
       none: number('LOCAL_MAX_TOKENS_NONE', 1536),
       low: number('LOCAL_MAX_TOKENS_LOW', 2048),

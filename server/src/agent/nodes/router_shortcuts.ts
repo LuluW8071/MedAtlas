@@ -16,6 +16,8 @@ const ACKNOWLEDGEMENTS = new Set([
   'perfect', 'noted', 'fine', 'no', 'nope', 'nah', 'understood', 'makes sense',
 ]);
 
+const ACCEPTS = new Set(['yes', 'yeah', 'yep', 'yup', 'sure', 'yes please', 'sure please', 'please do', 'yes tell me', 'tell me more', 'yes tell me more', 'go ahead', 'yes go ahead']);
+
 export const GREETING_WORD = /^(?:h+i+|he+y+|he+l+o+|hola|namaste)$/;
 
 export const phrase = (text: string) => text.toLowerCase().replace(/[?!.,;:]+/g, ' ').replace(/\s+/g, ' ').trim();
@@ -54,5 +56,6 @@ export function routerShortcut(state: AgentState): { route: 'knowledge_base' | '
   if (hasPendingClarification(state.messages)) return null;
   if (state.followups.includes(text)) return { route: 'knowledge_base', query: text, scopeTopics: state.followupTopics ?? [] };
   if (isAppointmentFollowUp(state.messages, text) || isBookingFollowUp(state.messages, text)) return { route: 'appointment', query: text };
+  if (state.followups.length && ACCEPTS.has(phrase(text))) return { route: 'knowledge_base', query: state.followups[0], scopeTopics: state.followupTopics ?? [] };
   return isObviousChitchat(text) ? { route: 'chitchat', query: text } : null;
 }

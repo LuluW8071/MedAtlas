@@ -6,12 +6,18 @@ import { contextMessages } from '../context.js';
 import { messageText } from '../message_text.js';
 import { generationModel } from '../model.js';
 import { buildRefinerPrompt } from '../prompt/prompt_loader.js';
-import { cleanAnswer, dropSeenImages } from '../text_clean.js';
+import { cleanAnswer, dropRepeats, dropSeenImages, trimToComplete } from '../text_clean.js';
 import type { RetrievedChunk } from '../../service/retrieve.js';
 import type { AgentState } from '../state.js';
 
 export function passthroughAnswer(citations: RetrievedChunk[], limit = 3): AIMessage {
   return new AIMessage(citations.slice(0, limit).map(c => `### ${c.topic}\n\n${c.text}`).join('\n\n'));
+}
+
+export function writtenText(response: AIMessage, maxTokens = generationModel.maxTokens): string {
+  const text = cleanAnswer(messageText(response));
+  const cutOff = response.response_metadata?.finish_reason === 'length' || (response.usage_metadata?.output_tokens ?? 0) >= (maxTokens ?? Infinity);
+  return dropRepeats(cutOff ? trimToComplete(text) : text);
 }
 
 export const isUsableAnswer = (text: string) => text.trim() !== '' && !/^\s*(?:[{[]|```)/.test(text);
@@ -26,23 +32,23 @@ export async function refinerNode(state: AgentState) {
   logger.info('refiner node start');
   const { citations, retrievedContext } = state;
   if (agentConfig.refiner.enabled && !citations.length) {
-    logger.info({ query: state.query }, 'no evidence; refiner skipped');
+    logger.info({ queryLength: state.query.length }, 'no evidence; refiner skipped');
     return { messages: [new AIMessage(NO_EVIDENCE)], refinedContext: NO_EVIDENCE, grounding: '' as const, retraction: '' };
   }
   const evidence = dropSeenImages(retrievedContext, state.messages.filter(m => m.type === 'ai').map(messageText));
-  const write = async () => cleanAnswer(messageText(await generationModel.invoke([
+  const write = async () => writtenText(await generationModel.invoke([
     { role: 'system', content: await buildRefinerPrompt(evidence, state.query, state.guardrailNotice) + (state.clarifyAssumption ? CLARIFY_ASSUMPTION : '') },
     ...contextMessages(state),
-  ])));
+  ]));
   let refinedContext = agentConfig.refiner.enabled ? await write() : cleanAnswer(messageText(passthroughAnswer(citations)));
   if (agentConfig.refiner.enabled && !isUsableAnswer(refinedContext)) {
-    logger.warn({ query: state.query }, 'writer output unusable; retrying once');
+    logger.warn({ queryLength: state.query.length }, 'writer output unusable; retrying once');
     refinedContext = await write();
     if (!isUsableAnswer(refinedContext)) refinedContext = '';
   }
   const empty = !refinedContext.trim();
   if (empty) refinedContext = EMPTY_ANSWER;
 
-  logger.info({ mode: 'rag', retrievedContext, refinedContext }, 'refiner node done');
+  logger.info({ mode: 'rag', chunkIds: citations.map(chunk => chunk.id), evidenceLength: retrievedContext.length, answerLength: refinedContext.length }, 'refiner node done');
   return { messages: [new AIMessage(refinedContext)], refinedContext, grounding: '' as const, retraction: '', ...(empty ? { citations: [] } : {}) };
 }

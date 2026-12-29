@@ -31,7 +31,7 @@ export async function unsupportedProbability(evidence: string, answer: string): 
 export async function groundingNode(state: AgentState) {
   const { refinedContext, retrievedContext, citations } = state;
   const cacheable = citations.length > 0 && !state.clarifyAssumption && !refinedContext.includes('<ifm|');
-  const store = () => putCachedAnswer(state.firstTurn ? [rawQueryOf(state), state.query] : [state.query], refinedContext, citations)
+  const store = async () => state.firstTurn && putCachedAnswer([rawQueryOf(state), state.query], refinedContext, citations)
     .catch(error => logger.warn({ err: error }, 'answer cache write failed'));
 
   if (!cacheable) return { grounding: '' as const };
@@ -55,7 +55,7 @@ export async function groundingNode(state: AgentState) {
   }
 
   const answerId = [...state.messages].reverse().find(message => message.type === 'ai')?.id;
-  logger.warn({ query: state.query, refinedContext }, 'grounding withdrew answer');
+  logger.warn({ answerId, queryLength: state.query.length, answerLength: refinedContext.length }, 'grounding withdrew answer');
   return {
     grounding: 'not_supported' as const,
     retraction: RETRACTION,
