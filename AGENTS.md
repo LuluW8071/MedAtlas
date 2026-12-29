@@ -30,6 +30,12 @@
 - Compose Redis binds host `6380` to container `6379`; it stores topic titles (`topics` key) for fuzzy topic scoping and the semantic answer cache (Redis 8 vector sets, `semcache:*`; cosine threshold in `agent_config.ts`, negated queries bypass it). The exact-match answer cache is in Mongo. Compose Qdrant binds host `127.0.0.1:6335` to container `6333`. Compose Mongo (`mongo:8`) binds `127.0.0.1:27017`. Compose also defines `llama` (CPU ik-llama embedder from `luldoubleu/ik-llama-server-mod:cpu`, port 8080, model file mounted from git-ignored `./models/`), `server` (4000) and `client` (3000) with CPU/memory limits; `docker compose up -d redis qdrant mongo llama` for infra only, stop any host llama-server/mongod first (port clashes). The server container mounts `server/.env`; `NEXT_PUBLIC_API_URL` is baked into the client image at build.
 - Ingest is a background job (`POST /pinecone/ingest`, `GET /pinecone/ingest/:jobId`); chunk ids are deterministic so re-ingesting skips stored chunks. Chunks are sized in embedder tokens (default 960 max, estimated, then capped exactly via llama-server `/tokenize`; embedder slot is 1024 tokens). Dense vectors use Qdrant TurboQuant 4-bit (needs Qdrant >= 1.19). Changing chunker output changes ids and forces full re-embedding (local compute).
 
+## Evals
+
+- Anything calling Gemini (judges, RAGAS, rerank evals) must rotate all keys in `GEMINI_API_KEYS`, never just the first. In TS use `decisions()` from `src/service/gemini_decisions.ts`; in Python rotate keys per batch (see `scripts/ragas_eval.py`).
+- Every eval that takes more than a few minutes must checkpoint partial results to disk as it goes (every ~10 cases or one batch) and support resuming, so a crash or tunnel drop loses nothing. `router_eval.ts --resume` and `ragas_eval.py` do this; copy the pattern for new evals.
+- Never use `pkill -f` / `pgrep -f` with a pattern that appears in your own shell command; it kills the shell. Find PIDs with `ps` and kill them by number.
+
 ## Conventions
 
 - Use shared Pino `logger` from `server/src/config/logger.ts`; do not add `console.*` calls.

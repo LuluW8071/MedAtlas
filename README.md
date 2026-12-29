@@ -129,7 +129,7 @@ cd server && bun test ./tests       # some tests need MongoDB running
 
 - **A port is already in use.** Docker uses 6380 (Redis), 6335 (Qdrant), 27017 (MongoDB) and 8080 (embeddings). Stop your own MongoDB or llama-server if you have one running.
 - **You changed the embedding model.** Delete the Qdrant collection and load your documents again. If the new model has a different vector size, update `EMBEDDING_DIMENSIONS` too.
-- **You want to put it online.** Not as it is. The document and cache endpoints (`/pinecone/*` and `/redis`) don't ask for a login, so anyone who can reach the API could add or delete data. Lock those down first.
+- **You want to put it online.** Ingest and collection routes need an account listed in `ADMIN_EMAILS` (public signup is refused for those emails), and the API listens on this machine only unless `HOST` says otherwise. Rate limits are per process, so set `trust proxy` behind a reverse proxy.
 
 ## License
 
