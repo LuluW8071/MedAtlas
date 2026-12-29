@@ -17,21 +17,17 @@ const VERDICT_CRITERIA = [
 
 const INSTRUCTIONS = `You verify whether a medical answer is reasonably supported by the evidence. Judge like a careful auditor asking "did this answer invent or distort a fact", not "does every word match". Paraphrase, merging several evidence sentences, fixing obvious typos from the evidence, and formatting are fine. Mark Not supported only when the answer plainly asserts something as fact that the evidence does not contain or that contradicts it. An answer that hedges, says the information is not available, or asks the user a clarifying question is Supported.`;
 
-/** Withdraw when the check puts at least this much probability on "Not supported". */
 export const UNSUPPORTED_AT = 0.5;
 
 const RETRACTION = 'I could not be sure my answer was accurate, so I am withdrawing it rather than risk giving you something wrong. Could you rephrase your question, or ask about a specific condition? For anything urgent, please speak with a clinician.';
 
-/** Probability (Gemini Decisions) that the answer states something the evidence does not support. */
 export async function unsupportedProbability(evidence: string, answer: string): Promise<number> {
   const input = `Evidence:\n${evidence}\n\nAnswer to verify:\n${answer}`;
   const questions = { grounded: { type: 'score', instructions: `${INSTRUCTIONS}\n\nIs the answer supported by the evidence?`, criteria: VERDICT_CRITERIA } };
   const answers = await decisions<{ score: number; probabilities?: Record<string, number> }>(input, questions, estimateTokens(input) + estimateTokens(INSTRUCTIONS));
-  // Probability of the lowest level; the continuous score is the fallback when it is missing.
   return answers.grounded.probabilities?.['0'] ?? (answers.grounded.score < 0.5 ? 1 : 0);
 }
 
-/** Second, independent check of the written answer against the evidence it was written from (Gemini Decisions). A failed check withdraws the answer; only a verified answer is cached. */
 export async function groundingNode(state: AgentState) {
   const { refinedContext, retrievedContext, citations } = state;
   const cacheable = citations.length > 0 && !state.clarifyAssumption && !refinedContext.includes('<ifm|');
@@ -48,7 +44,6 @@ export async function groundingNode(state: AgentState) {
   try {
     unsupported = await unsupportedProbability(retrievedContext, refinedContext);
   } catch (error) {
-    // Inconclusive, not approved: the answer stands but is not cached.
     logger.warn({ err: error }, 'grounding check failed; answer kept uncached');
     return { grounding: 'unverified' as const };
   }

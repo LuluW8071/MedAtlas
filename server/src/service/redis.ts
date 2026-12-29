@@ -1,7 +1,6 @@
 import type { RequestHandler } from 'express';
 import { getRedisClient } from './clients/redis_client.js';
 
-/** Parse JSON values while preserving plain Redis strings. */
 function parseRedisValue(value: string): unknown {
   try {
     return JSON.parse(value);
@@ -10,7 +9,6 @@ function parseRedisValue(value: string): unknown {
   }
 }
 
-/** Read Redis values without applying GET to non-string keys. */
 async function readRedisValue(redis: Awaited<ReturnType<typeof getRedisClient>>, key: string): Promise<unknown> {
   const type = await redis.type(key);
 
@@ -37,7 +35,6 @@ async function readRedisValue(redis: Awaited<ReturnType<typeof getRedisClient>>,
   }
 }
 
-/** List Redis contents, optionally restricted to one exact key. */
 export const listRedisRoute: RequestHandler = async (request, response) => {
   try {
     const redis = await getRedisClient();
@@ -60,7 +57,6 @@ export const listRedisRoute: RequestHandler = async (request, response) => {
   }
 };
 
-/** Clear one Redis key or the current Redis database when no key is provided. */
 export const clearRedisRoute: RequestHandler = async (request, response) => {
   try {
     const redis = await getRedisClient();

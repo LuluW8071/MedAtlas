@@ -4,7 +4,6 @@ import { clearPending, confirmationProblem, personKey, readMemory, type PendingC
 
 export interface ToolContext { threadId?: string; userId?: string; humanCount: number }
 
-/** Thread, account and user-message count that the booking node puts on each tool call. */
 export function toolContext(config?: RunnableConfig): ToolContext {
   const configurable = (config?.configurable ?? {}) as Record<string, unknown>;
   return {
@@ -14,7 +13,6 @@ export function toolContext(config?: RunnableConfig): ToolContext {
   };
 }
 
-/** Refuses a write unless the user was asked to confirm exactly these details and has answered since. Returns the tool reply to send back, or undefined to proceed. */
 export async function confirmationGate(
   config: RunnableConfig | undefined,
   call: { action: PendingConfirmation['action']; email: string; startAt?: string; appointmentId?: string },

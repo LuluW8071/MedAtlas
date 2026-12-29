@@ -1,4 +1,3 @@
-/** Intent-router eval: runs the real routerNode (shortcuts + LLM) over eval/router_eval.cases.json. Run from server/: bun scripts/router_eval.ts [--runs 1] [--cat negation] [--out eval/router_eval.results.json]. Needs the router model reachable. */
 import 'dotenv/config';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
@@ -17,7 +16,6 @@ const cases = flag('cases', 'eval/router_eval.cases.json').split(',').flatMap(fi
 const titles = JSON.parse(readFileSync('eval/router_topics.json', 'utf8')) as string[];
 useTopicTitles(titles);
 
-// Stage 1, offline: do the fuzzy hints find the topic filter and sections the labels expect?
 {
   let sureChecked = 0, sureOk = 0, falseSure = 0, secChecked = 0, secOk = 0;
   const misses: string[] = [];
@@ -38,7 +36,6 @@ const messages = (c: Case) => [
 
 type Row = { cat: string; message: string; expected: string; got: string; query: string; routeOk: boolean; queryOk: boolean; ms: number };
 const partialFile = `${flag('out', 'eval/router_eval.results.json')}.partial.json`;
-// Checkpoint: rows are saved every 10 cases; --resume skips the cases already in the partial file (shortcut: one run only).
 const rows: Row[] = argv.includes('--resume') && existsSync(partialFile) ? JSON.parse(readFileSync(partialFile, 'utf8')) : [];
 const doneKeys = new Set(rows.map(r => `${r.cat}\u0000${r.message}`));
 for (let r = 0; r < runs; r++) {

@@ -20,8 +20,6 @@ export function SourcePanel({
 
   useEffect(() => setOpen((current) => new Set(current).add(focusIndex)), [focusIndex]);
 
-  // Waits for the section to be expanded, or the list is still too short to reach it.
-  // Scrolls this list only; scrollIntoView would also move the page.
   const focusOpen = open.has(focusIndex);
   useEffect(() => {
     if (focusOpen) listRef.current?.scrollTo({ top: refs.current[focusIndex]?.offsetTop ?? 0, behavior: "smooth" });

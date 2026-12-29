@@ -5,7 +5,6 @@ import { messageText } from '../message_text.js';
 import { chatModel } from '../model.js';
 import { loadPrompt, renderPrompt } from '../prompt/prompt_loader.js';
 
-/** User turns after the watermark message (all of them when it is unset or not found). */
 export function newUserTurnsSince(messages: BaseMessage[], watermarkId: string): Array<{ id: string; text: string }> {
   const start = watermarkId ? messages.findIndex(message => message.id === watermarkId) + 1 : 0;
   return messages.slice(start)
@@ -13,11 +12,6 @@ export function newUserTurnsSince(messages: BaseMessage[], watermarkId: string):
     .map(message => ({ id: message.id!, text: messageText(message) }));
 }
 
-/**
- * Fold new user turns into the running summary. It runs
- * alongside the turn (see service/agent.ts), never ahead of routing, and never throws:
- * on failure the previous summary and watermark stay as they were so the next turn retries.
- */
 export async function summarizeHistoryDelta(existing: string, turns: Array<{ id: string; text: string }>) {
   if (turns.length === 0) return null;
   try {

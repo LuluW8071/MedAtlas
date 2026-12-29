@@ -16,7 +16,6 @@ export default function RootLayout({
   return (
     <html lang="en" className={instrument.variable} suppressHydrationWarning>
       <head>
-        {/* Stops the Dark Reader extension recolouring the page and breaking hydration; we have our own dark theme. */}
         <meta name="darkreader-lock" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

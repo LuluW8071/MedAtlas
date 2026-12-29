@@ -341,7 +341,6 @@ registry.registerPath({
   responses: { 200: { description: 'OpenAPI document' } },
 });
 
-/** Build OpenAPI document using active HTTP port. */
 export function createOpenApiDocument(port: number) {
   return new OpenApiGeneratorV3(registry.definitions).generateDocument({
     openapi: '3.0.3',

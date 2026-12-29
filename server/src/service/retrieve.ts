@@ -1,4 +1,3 @@
-/** Embed a query and retrieve the most relevant knowledge-base chunks from Pinecone. */
 import type { RequestHandler } from 'express';
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
@@ -10,7 +9,6 @@ import { matchTopics } from './topic_match.js';
 
 const DEFAULT_TOP_K = env.topK;
 
-/** One retrieved chunk, flattened from its Pinecone match and metadata. */
 export interface RetrievedChunk {
   id: string;
   score: number;
@@ -20,16 +18,13 @@ export interface RetrievedChunk {
   parts: number;
 }
 
-/** Optional metadata constraints to narrow a retrieval query. */
 export interface RetrievalFilters {
   topic?: string;
   subheadings?: string[];
-  /** Disease or treatment the user named; fuzzy-matched to topic titles, which then filter the search. */
   topicName?: string;
   topicTerms?: string[];
 }
 
-/** Build a Qdrant payload filter from optional topic/subheading constraints. */
 function buildFilter(filters: RetrievalFilters) {
   const must: Array<{ key: string; match: { value: string } | { any: string[] } }> = [];
 
@@ -42,7 +37,6 @@ function buildFilter(filters: RetrievalFilters) {
   return must.length ? { must } : undefined;
 }
 
-/** Dense + BM25 prefetch fused by Qdrant's native Reciprocal Rank Fusion. */
 export async function hybridSearch(
   vector: number[],
   query: string,
@@ -73,7 +67,6 @@ export async function hybridSearch(
   });
 }
 
-/** Hybrid retrieval (Qdrant dense + BM25, RRF-fused, scoped to a user-named topic), then Cohere rerank. */
 export async function retrieveChunks(
   query: string,
   topK: number = DEFAULT_TOP_K,
@@ -84,10 +77,8 @@ export async function retrieveChunks(
   logger.info({ query, topK: limit, ...filters }, 'retrieving knowledge-base chunks');
 
   const vector = await embedQuery(query);
-  // Only a disease/treatment named by the user scopes the search; other questions stay unfiltered.
   const topicTerms = filters.topicTerms?.length ? filters.topicTerms : filters.topic || !filters.topicName ? undefined : await matchTopics(filters.topicName);
   let candidates = await hybridSearch(vector, query, env.retrieveTopK, { ...filters, topicTerms });
-  // A wrong match must not hide the answer: retry unscoped when the scoped search finds nothing.
   if (!candidates.length && topicTerms?.length) {
     candidates = await hybridSearch(vector, query, env.retrieveTopK, { ...filters, topicTerms: undefined });
   }
@@ -101,7 +92,6 @@ export async function retrieveChunks(
   return results;
 }
 
-/** Handle a retrieval request: validate input, run the similarity search, return matches. */
 async function handleRetrieveRequest(
   request: Parameters<RequestHandler>[0],
   response: Parameters<RequestHandler>[1],

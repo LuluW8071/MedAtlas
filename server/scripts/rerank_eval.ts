@@ -1,7 +1,3 @@
-/** Rerank prompt eval on frozen candidates (scripts/rerank_eval_candidates.ts). Run from server/:
- *  bun scripts/rerank_eval.ts run --variant baseline --split dev --runs 3 [--strip none|passages|query|both] [--limit N=25 per split]
- *  bun scripts/rerank_eval.ts report <name> [<name> ...]      (names are run files in eval/rerank_runs/, first one is the reference)
- *  Runs are resumable: finished (run, query) pairs are skipped. */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { decisions, estimateTokens } from '../src/service/gemini_decisions.js';
@@ -16,7 +12,6 @@ type RunFile = { variant: string; strip: string; split: string; runs: Array<Reco
 const [mode, ...argv] = process.argv.slice(2);
 const flag = (name: string, fallback: string) => argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : fallback;
 const dir = 'eval/rerank_runs';
-// Quick eval: first N per split, taken round-robin across difficulties so every level is represented.
 const QUICK = Number(flag('limit', '25'));
 const load = (): Query[] => {
   const all = (JSON.parse(readFileSync('eval/rerank_eval.candidates.json', 'utf8')) as { queries: Query[] }).queries;
@@ -58,7 +53,6 @@ async function run() {
   }
 }
 
-// Production order: score desc, ties keep the fused (hybrid) order.
 const rankOf = (scores: number[]) => scores.map((score, i) => ({ score, i })).sort((a, b) => b.score - a.score || a.i - b.i);
 const mean = (values: number[]) => values.length ? values.reduce((a, b) => a + b, 0) / values.length : 0;
 const sd = (values: number[]) => { const m = mean(values); return Math.sqrt(mean(values.map(v => (v - m) ** 2))); };
@@ -70,7 +64,7 @@ function kendall(a: number[], b: number[]) {
 }
 
 function report(names: string[]) {
-  const K = 5, MIN_SCORE = 1.0; // production TOP_K and RERANK_MIN_SCORE
+  const K = 5, MIN_SCORE = 1.0;
   const queries = new Map(load().map(q => [q.id, q]));
   const files = names.map(name => JSON.parse(readFileSync(`${dir}/${name}.json`, 'utf8')) as RunFile);
   const reference = files[0].runs[0];
@@ -82,10 +76,10 @@ function report(names: string[]) {
       for (const [id, result] of Object.entries(run)) {
         if ('error' in result) { m.errors++; continue; }
         const q = queries.get(id);
-        if (!q) continue; // outside the quick subset
+        if (!q) continue;
         const relevant = new Set(q.relevant);
         const inCandidates = q.candidates.filter(c => relevant.has(c.id)).length;
-        if (!inCandidates) continue; // retrieval missed it; nothing for the reranker to find
+        if (!inCandidates) continue;
         const ranked = rankOf(result.scores);
         const gains = ranked.map(item => relevant.has(q.candidates[item.i].id) ? 1 : 0);
         const dcg = gains.slice(0, K).reduce((sum, g, i) => sum + g / Math.log2(i + 2), 0);
@@ -107,7 +101,6 @@ function report(names: string[]) {
     });
     const agg = (pick: (m: typeof perRun[number]) => number[]) => { const means = perRun.map(m => mean(pick(m))); return `${mean(means).toFixed(3)}±${sd(means).toFixed(3)}`; };
     rows.push(`| ${names[n]} | ${perRun[0].ndcg.length} | ${agg(m => m.ndcg)} | ${agg(m => m.mrr)} | ${agg(m => m.recall)} | ${agg(m => m.recallCut)} | ${agg(m => m.top1)} | ${agg(m => m.agree)} | ${agg(m => m.tau)} | ${Math.round(mean(perRun.map(m => mean(m.tokens))))} | ${Math.round(mean(perRun.map(m => mean(m.ms))))} | ${perRun.reduce((s, m) => s + m.errors, 0)} |`);
-    // Top-5 order differences against run 0 of the first file, paired by run index (the raw-vs-raw row is the noise floor).
     if (n > 0 || files[0].runs.length > 1) {
       const changed = new Set<string>();
       file.runs.forEach((run, r) => {

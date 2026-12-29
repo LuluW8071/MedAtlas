@@ -38,7 +38,6 @@ function Paw({ x }: { x: number }) {
     <g transform={`translate(${x} 92)`}>
       <g className="axo-paw" fill="var(--skin)" stroke="var(--skin-shade)" strokeWidth="1.5">
         <path d="M-11 -3 C-11 -11 11 -11 11 -3 L11 4 C11 8.5 6 8.5 5.7 5 C5.5 10 0.3 10 0 5.5 C-0.3 10 -5.5 10 -5.7 5 C-6 8.5 -11 8.5 -11 4 Z" />
-        {/* Opens the outline at the wrist, so a raised paw runs into its arm. */}
         <path className="axo-raised" d="M-7.4 -12 H7.4 V-5 H-7.4 Z" stroke="none" />
       </g>
     </g>
@@ -54,12 +53,6 @@ function Arm({ side, x }: { side: "left" | "right"; x: number }) {
   );
 }
 
-/**
- * The MedAtlas mascot, leaning on the top edge of whatever box it is placed in.
- * Its eyes follow the pointer, or the caret when `gaze` is set (0 = start of the text field, 1 = end).
- * Hover: it waves. Tap: it hops, and every third tap in a row it ducks out of sight and peeks back.
- * The parent must be `relative`: y=92 of the viewBox sits on its top edge and the paws hang over it.
- */
 export function Axolotl({ mood = "idle", gaze, className = "" }: { mood?: AxolotlMood; gaze?: number; className?: string }) {
   const ref = useRef<HTMLButtonElement>(null);
   const [taps, setTaps] = useState(0);
@@ -100,7 +93,6 @@ export function Axolotl({ mood = "idle", gaze, className = "" }: { mood?: Axolot
       }}
       className={`axo-button pointer-events-none absolute bottom-full translate-y-[11.54%] rounded-2xl ${className}`}
     >
-    {/* The key restarts the animation when it is tapped again mid-reaction. */}
     <svg key={taps} viewBox="0 0 160 104" aria-hidden="true" data-mood={reaction === "hop" ? "happy" : mood} data-reaction={reaction} fill="none" className="axo block w-full overflow-visible">
       <defs>
         <clipPath id="axo-edge"><rect x="-20" y="-40" width="200" height="132" /></clipPath>

@@ -1,8 +1,3 @@
-/**
- * Retrieval eval: chunk a fixed corpus subset with one profile, ingest it into an isolated Qdrant
- * collection, then score hybrid retrieval. Usage: tsx scripts/retrieval_eval.ts <profile> [rerank]
- * Needs PINECONE_API_KEY (embeddings); `rerank` also needs COHERE_API_KEY.
- */
 import '../tests/helper/eval_env.js';
 
 import { readFileSync } from 'node:fs';
@@ -47,10 +42,10 @@ async function main() {
     const vector = await embedQuery(question);
     const candidates = await hybridSearch(vector, question, 20);
     const results = mode === 'rerank' ? await rerank(question, candidates, K) : candidates.slice(0, K);
-    const rankOf = (hit: (chunk: (typeof results)[number]) => boolean) => results.findIndex(hit) + 1; // 0 = miss
+    const rankOf = (hit: (chunk: (typeof results)[number]) => boolean) => results.findIndex(hit) + 1;
     ranks.topic.push(rankOf(chunk => normalize(chunk.topic) === normalize(topic)));
     ranks.quote.push(rankOf(chunk => normalize(chunk.text).includes(normalize(quote))));
-    if (mode === 'rerank') await new Promise(resolve => setTimeout(resolve, 7000)); // trial-key rate limit
+    if (mode === 'rerank') await new Promise(resolve => setTimeout(resolve, 7000));
   }
 
   const recallAt = (list: number[], k: number) => list.filter(r => r > 0 && r <= k).length / list.length;

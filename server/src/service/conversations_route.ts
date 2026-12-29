@@ -20,7 +20,6 @@ function normalizeMessages(threadId: string, rawMessages: Array<{ type: string; 
     .filter((message): message is { id: string; role: 'user' | 'assistant'; content: string } => Boolean(message.role && message.content));
 }
 
-/** Named after the first real question; the stored title is only the latest message. */
 export function conversationTitle(messages: Array<{ role: string; content: string }>, fallback: string) {
   const asked = messages.filter(message => message.role === 'user').map(message => message.content.trim());
   return (asked.find(text => !isSmallTalk(text)) ?? asked[0] ?? fallback).slice(0, 80);

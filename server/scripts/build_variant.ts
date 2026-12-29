@@ -1,4 +1,3 @@
-/** Chunk the Gale markdown with different options and embed it into a new Qdrant collection, without touching Redis topics or caches. Run from server/ with QDRANT_COLLECTION, EMBEDDING_URL, EMBEDDING_DIMENSIONS, EMBEDDING_MAX_TOKENS and the prefix vars set: bun scripts/build_variant.ts --max 960 --overlap 100 [--sections] */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
@@ -15,7 +14,6 @@ const max = Number(flag('max', '960'));
 const overlap = Number(flag('overlap', '100'));
 const oneSectionPerChunk = argv.includes('--sections');
 const BATCH = 4;
-/** Gemma tokenizer measured ~4.5 chars per token on this corpus; slightly conservative. */
 const estimate = (text: string) => Math.ceil(text.length / 4.3);
 
 async function main() {
@@ -25,7 +23,6 @@ async function main() {
   const markdown = readFileSync(resolve('../assets/extracted_full/content.md'), 'utf8');
   const rough = processKnowledgeBase(markdown, { maxChunkTokens: max, overlapTokens: overlap, length: estimate, mergeSections: !oneSectionPerChunk });
 
-  // Exact cap with the embedder's own tokenizer: split, never truncate.
   const exact: number[] = new Array(rough.length);
   let next = 0;
   await Promise.all(Array.from({ length: 8 }, async () => {

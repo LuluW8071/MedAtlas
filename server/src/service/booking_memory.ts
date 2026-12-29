@@ -2,20 +2,17 @@ import type Redis from 'ioredis';
 
 import { getRedisClient } from './clients/redis_client.js';
 
-/** Short-term booking memory, one JSON value per chat thread. Mongo stays the source of truth for appointments. */
 export const BOOKING_MEMORY_TTL_SECONDS = 3600;
 
 export type PersonField = 'name' | 'email' | 'startAt';
 export interface PersonDetails { name?: string; email?: string; startAt?: string }
 
-/** What the user was asked to confirm: a write only runs if its arguments equal this snapshot and the user has replied since. */
 export interface PendingConfirmation {
   action: 'book' | 'cancel' | 'reschedule' | 'remember';
   person: string;
   email: string;
   startAt?: string;
   appointmentId?: string;
-  /** Number of user messages in the thread when the question was asked. */
   askedAtHumanCount: number;
 }
 
@@ -39,7 +36,6 @@ export async function readMemory(threadId: string, redis?: Redis): Promise<Booki
   }
 }
 
-/** Every write and every refresh restarts the one-hour clock. */
 export async function writeMemory(threadId: string, memory: BookingMemory, redis?: Redis): Promise<void> {
   const client = redis ?? await getRedisClient();
   await client.set(key(threadId), JSON.stringify(memory), 'EX', BOOKING_MEMORY_TTL_SECONDS);
@@ -50,7 +46,6 @@ export async function touchMemory(threadId: string, redis?: Redis): Promise<void
   await client.expire(key(threadId), BOOKING_MEMORY_TTL_SECONDS);
 }
 
-/** Overwrites one field for one person and returns the value it replaced, so the reply can acknowledge a correction. Any change clears a pending confirmation. */
 export async function saveDetail(
   threadId: string, person: string | undefined, field: PersonField, value: string, redis?: Redis,
 ): Promise<{ person: string; previous?: string }> {
@@ -77,7 +72,6 @@ export async function clearPending(threadId: string, redis?: Redis): Promise<voi
   await writeMemory(threadId, memory, redis);
 }
 
-/** Whether a write call matches what the user was asked to confirm and a reply has arrived since. */
 export function confirmationProblem(
   pending: PendingConfirmation | undefined,
   call: { action: PendingConfirmation['action']; email: string; startAt?: string; appointmentId?: string },
@@ -93,7 +87,6 @@ export function confirmationProblem(
   return undefined;
 }
 
-/** The block added to the booking prompt each turn so a known detail is never asked for again. */
 export function renderMemory(memory: BookingMemory): string {
   const people = Object.entries(memory.people);
   if (!people.length) return 'Nothing is known yet for this chat.';

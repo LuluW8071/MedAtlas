@@ -62,7 +62,6 @@ function kindOf(text: string): Kind | null {
   return PHRASES.find(([, phrases]) => phrases.includes(normalized))?.[0] ?? null;
 }
 
-/** Greetings, thanks and the like: nothing a chat could be named after. */
 export const isSmallTalk = (text: string) => kindOf(text) !== null;
 
 export function cannedReply(messages: BaseMessage[], random: () => number = Math.random): string | null {

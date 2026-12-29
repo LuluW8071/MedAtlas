@@ -1,4 +1,3 @@
-/** Generation-quality eval on saved retrieval results: reuses the stored hybrid+rerank top 5, expands to full sections like production, generates with the production writer prompt, then judges each answer with the app's chat model. Run from server/: bun scripts/generation_eval.ts [--results eval/gale_eval_v1.results.rerank-gemini.json] [--difficulty easy] [--limit 50] [--out eval/generation_eval.json] [--only-judge] [--contexts eval/generation_eval_v2.json: regenerate answers from the contexts saved in an earlier run, no Qdrant]. */
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 
 import { z } from 'zod';

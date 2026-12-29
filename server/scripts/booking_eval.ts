@@ -1,5 +1,3 @@
-/** Multi-turn booking, memory, health-note and injection eval on the real booking node. Needs the chat model, Redis and Mongo. Uses a throwaway Mongo database and `bkmem:eval-*` keys, both cleaned up.
- *  REASONING_ROUTER is irrelevant here; set REASONING_BOOKING if your config has it.  bun scripts/booking_eval.ts [--only id,id] [--out eval/booking_eval.results.json] */
 import { randomBytes, randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 

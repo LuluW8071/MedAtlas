@@ -83,7 +83,6 @@ export default function AuthPage() {
                     aria-pressed={visible}
                     aria-label="Show password"
                     title={visible ? "Hide password" : "Show password"}
-                    // Keeps the caret in the field when clicked.
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => setVisible((value) => !value)}
                     className="absolute inset-y-0 right-0 grid w-11 place-items-center rounded-lg text-muted hover:text-ink"

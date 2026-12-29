@@ -26,7 +26,6 @@ export function ChatShell({ email, conversationId, onLogout }: { email: string; 
   const { messages, loading, suggestions, refreshConversations } = chat;
   const [loadError, setLoadError] = useState(false);
   const firstName = firstNameFromEmail(email);
-  // Only rendered in the browser, after sign-in is confirmed, so reading the viewport here is safe.
   const [sidebarOpen, setSidebarOpen] = useState(isDesktop);
   const [panel, setPanel] = useState<{ sources: Citation[]; index: number } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -53,7 +52,6 @@ export function ChatShell({ email, conversationId, onLogout }: { email: string; 
     if (chat.messages.length > 0) window.history.replaceState(null, "", `/chat/${chat.threadId}`);
   }, [chat.messages.length, chat.threadId]);
 
-  // Follow the answer as it streams, unless the reader has scrolled up. A new message always scrolls down.
   useLayoutEffect(() => {
     followRef.current = true;
   }, [chat.threadId, messages.length]);
@@ -116,7 +114,6 @@ export function ChatShell({ email, conversationId, onLogout }: { email: string; 
               const list = event.currentTarget;
               followRef.current = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
             }}
-            // relative: keeps absolutely positioned children (sr-only labels) from stretching the page itself.
             className="thin-scrollbar relative min-h-0 flex-1 overflow-y-auto px-4 sm:px-6"
           >
             <div className="mx-auto max-w-[43rem] space-y-9 pb-8 pt-8">

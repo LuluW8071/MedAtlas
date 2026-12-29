@@ -80,7 +80,6 @@ export function useAgentChat() {
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const [conversationsLoaded, setConversationsLoaded] = useState(false);
   const controller = useRef<AbortController | null>(null);
-  /** Settles when the last request closes. The UI is free once the text is written, but the next request must wait for the thread to be saved. */
   const turn = useRef<Promise<void>>(Promise.resolve());
   const beginTurn = () => {
     const previous = turn.current;
@@ -150,7 +149,6 @@ export function useAgentChat() {
           if (isCurrent()) setSuggestions(offered);
           patch((item) => ({ ...item, suggestion: offered[0] }));
         },
-        // Grounding withdrew the streamed answer: show the retraction and drop its sources.
         (text) => patch((item) => ({ ...item, content: text, citations: [] })),
         undefined,
         () => { if (isCurrent()) setLoading(false); },
@@ -171,7 +169,6 @@ export function useAgentChat() {
     }
   }
 
-  /** See more: the server adds new detail to the thread's last answer; the text streams in as an `extend` event. */
   async function seeMore(messageId: string) {
     if (loading) return;
     setError("");

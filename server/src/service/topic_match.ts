@@ -1,4 +1,3 @@
-/** Fuzzy-match a query against ingested topic titles (kept in Redis) to scope retrieval. */
 import { logger } from '../config/logger.js';
 import { getRedisClient } from './clients/redis_client.js';
 
@@ -9,7 +8,6 @@ const STOPWORDS = new Set(['of', 'and', 'the', 'in', 'a', 'an', 'to', 'for', 'wi
 
 let cache: { titles: string[]; loadedAt: number } | undefined;
 
-/** Drop the in-memory title list so the next query re-reads Redis (called after ingest). */
 export function invalidateTopicCache(): void {
   cache = undefined;
 }
@@ -30,16 +28,11 @@ function editDistance(a: string, b: string): number {
   return previous[b.length];
 }
 
-/** Exact, or one typo (7+ chars, same first letter); shorter words must match exactly. */
 function tokensMatch(a: string, b: string): boolean {
   if (a === b) return true;
   return a.length >= 7 && a[0] === b[0] && Math.abs(a.length - b.length) <= 1 && editDistance(a, b) <= 1;
 }
 
-/**
- * Titles whose every word appears (typos tolerated, any order) in the query. More matched
- * words rank first, so "Breast Cancer" beats "Cancer" for "breast cancer treatment".
- */
 export function matchTopicTitles(query: string, titles: string[], max = MAX_TOPICS): string[] {
   const queryTokens = [...new Set(tokenize(query))];
 
@@ -60,7 +53,6 @@ export async function loadTitles(): Promise<string[]> {
   return titles;
 }
 
-/** Up to 3 topic titles named in the query; empty when Redis is empty or unreachable. */
 export async function matchTopics(query: string): Promise<string[]> {
   try {
     return matchTopicTitles(query, await loadTitles());

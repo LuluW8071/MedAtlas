@@ -5,7 +5,6 @@ import { useEffect, useState } from "react";
 import { useShowReasoning } from "@/lib/show-reasoning";
 import type { Message } from "@/lib/types";
 
-/** Seconds (one decimal) since `startedAt`, ticking every 100ms while `active`. */
 function useElapsedSeconds(startedAt: number | undefined, active: boolean) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -17,7 +16,6 @@ function useElapsedSeconds(startedAt: number | undefined, active: boolean) {
   return startedAt ? Math.max(0, (now - startedAt) / 1000) : 0;
 }
 
-/** "Thinking 1.2s" while the router reasons (its reasoning tokens stream in below), "Thought for 1.2s" after. */
 export function ThinkingBlock({ message, isStreaming }: { message: Message; isStreaming: boolean }) {
   const thinking = isStreaming && !!message.thinkingStartedAt && message.thinkingMs === undefined;
   const seconds = useElapsedSeconds(message.thinkingStartedAt, thinking);
@@ -26,7 +24,6 @@ export function ThinkingBlock({ message, isStreaming }: { message: Message; isSt
   const reasoning = showReasoning ? message.reasoning?.trim() : undefined;
   if (!thinking && message.thinkingMs === undefined && !reasoning) return null;
 
-  // Open while thinking so tokens are seen live; collapsed once the answer starts, unless the user chose.
   const expanded = open ?? thinking;
   const label = thinking ? `Thinking ${seconds.toFixed(1)}s` : `Thought for ${((message.thinkingMs ?? 0) / 1000).toFixed(1)}s`;
 

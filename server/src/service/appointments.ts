@@ -13,9 +13,7 @@ interface AppointmentDoc {
   timezone: string;
   createdAt: number;
   status: 'scheduled' | 'cancelled';
-  /** Logged-in account that made the booking; absent on older rows. */
   userId?: string;
-  /** Who the booking is for within that account ("self", "mother"). */
   personKey?: string;
 }
 
@@ -33,7 +31,6 @@ type WallTime = DateParts & { hour: number; minute: number };
 export interface AppointmentInput {
   name: string;
   email: string;
-  /** ISO 8601 start, see parseStartAt. */
   startAt: string;
   userId?: string;
   personKey?: string;
@@ -85,7 +82,6 @@ function wallTimeToDate(value: WallTime): Date {
 const isoWithOffset = z.string().datetime({ offset: true });
 const isoLocal = z.string().datetime({ local: true });
 
-/** The one storage format: ISO 8601 with Z or an offset, or a local wall time (YYYY-MM-DDTHH:mm) read in the appointment timezone. Natural language is interpreted by the model, never here. */
 export function parseStartAt(value: string): Date | null {
   const text = value.trim();
   if (isoWithOffset.safeParse(text).success) return new Date(text);
@@ -132,7 +128,6 @@ function overlappingAppointment(start: number, end: number, excludeId?: ObjectId
   };
 }
 
-/** Scheduled appointments for an email, as the model needs them to pick one. */
 export async function listScheduled(emailInput: string): Promise<{ ok: boolean; message: string; appointments: Array<{ id: string; name: string; startsAt: string; when: string }> }> {
   const email = normalizedEmail(emailInput);
   if (!email) return { ok: false, message: 'A valid email address is required.', appointments: [] };
@@ -144,7 +139,6 @@ export async function listScheduled(emailInput: string): Promise<{ ok: boolean; 
   };
 }
 
-/** The scheduled appointment to change: the one with that id, or the only one for the email; otherwise the user-facing reason. */
 async function scheduledFor(email: string, appointmentId?: string): Promise<{ appointment?: AppointmentDoc; error?: string }> {
   if (appointmentId) {
     if (!ObjectId.isValid(appointmentId)) return { error: 'That appointment could not be found.' };
@@ -166,7 +160,6 @@ export async function bookAppointment(input: AppointmentInput, now = new Date())
 
   const start = appointment.getTime();
   const end = start + appointmentDurationMs;
-  // shortcut: check-then-insert is not atomic on standalone Mongo; two simultaneous bookings of one slot can both pass, move to a replica set transaction if that matters.
   if (await appointments().findOne(overlappingAppointment(start, end), { projection: { _id: 1 } })) {
     return { ok: false, message: 'That time overlaps an existing appointment.' };
   }

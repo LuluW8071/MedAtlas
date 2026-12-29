@@ -8,7 +8,6 @@ import { afterWrite, confirmationGate, toolContext } from './booking_context.js'
 const needSignIn = JSON.stringify({ ok: false, message: 'Saved health notes are only available to a signed-in account. A name or email typed in chat does not count.' });
 const disabled = JSON.stringify({ ok: false, message: 'Saved health notes are not available right now. Nothing was stored.' });
 
-/** Only the authenticated account id from the session ever reaches these functions; the model cannot choose whose notes to read. */
 const accountOrNothing = (config: Parameters<typeof toolContext>[0]) => toolContext(config).userId;
 
 export const saveHealthNoteTool = tool(
@@ -17,7 +16,6 @@ export const saveHealthNoteTool = tool(
     if (!userId) return needSignIn;
     if (!healthNotesEnabled()) return disabled;
     const who = personKey(person);
-    // Consent: the user was told what would be saved and said yes (ask_confirmation with action remember).
     const blocked = await confirmationGate(config, { action: 'remember', email: who, startAt: text });
     if (blocked) return blocked;
     const note = await saveNote(userId, who, kind, text);

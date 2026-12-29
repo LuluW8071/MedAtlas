@@ -8,14 +8,11 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'Qdrant request failed';
 }
 
-/** Check Qdrant availability. */
 export async function checkPineconeHealth(): Promise<{ status: 'ok'; service: 'pinecone' }> {
   await qdrant.getCollections();
-  // Service literal stays 'pinecone' to keep the public /pinecone/* contract stable.
   return { status: 'ok', service: 'pinecone' };
 }
 
-/** Return Qdrant collections (exposed as namespaces) and point counts. */
 export async function listPineconeNamespaces(): Promise<{
   namespaces: Array<{ name: string; recordCount: number }>;
 }> {
@@ -29,7 +26,6 @@ export async function listPineconeNamespaces(): Promise<{
   };
 }
 
-/** Delete one Qdrant collection; the next ingest recreates it. */
 export async function deletePineconeNamespace(namespace: string | string[]): Promise<void> {
   const parsedParams = namespaceParamsSchema.safeParse({ namespace });
 
@@ -42,7 +38,6 @@ export async function deletePineconeNamespace(namespace: string | string[]): Pro
   await bumpCorpusGeneration();
 }
 
-/** Handle Pinecone health requests. */
 export const pineconeHealthRoute: RequestHandler = async (_request, response): Promise<void> => {
   try {
     response.json(await checkPineconeHealth());
@@ -56,7 +51,6 @@ export const pineconeHealthRoute: RequestHandler = async (_request, response): P
   }
 };
 
-/** Handle namespace listing requests. */
 export const listNamespacesRoute: RequestHandler = async (_request, response): Promise<void> => {
   try {
     response.json(await listPineconeNamespaces());
@@ -66,7 +60,6 @@ export const listNamespacesRoute: RequestHandler = async (_request, response): P
   }
 };
 
-/** Handle namespace deletion requests. */
 export const deleteNamespaceRoute: RequestHandler = async (request, response): Promise<void> => {
   try {
     await deletePineconeNamespace(request.params.namespace);

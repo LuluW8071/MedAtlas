@@ -1,4 +1,3 @@
-/** Cohere or Gemini Decisions reranking over fused hybrid candidates. */
 import { env } from '../config/env.js';
 import { logger } from '../config/logger.js';
 import { decisions, estimateTokens } from './gemini_decisions.js';
@@ -12,7 +11,6 @@ const RELEVANCE_LEVELS = [
   'Mostly answers the question.',
   'Directly and fully answers the question.',
 ];
-/** Scoring sees stopword-stripped text (~17% fewer tokens, same top-5 hit rate in eval); callers keep the original chunks. One Decisions call scoring every candidate 0-4 against the query. */
 async function geminiScores(query: string, candidates: RetrievedChunk[]): Promise<number[]> {
   const questions = Object.fromEntries(candidates.map((chunk, i) => [`c${i}`, {
     type: 'score',
@@ -23,7 +21,6 @@ async function geminiScores(query: string, candidates: RetrievedChunk[]): Promis
   return candidates.map((_, i) => answers[`c${i}`].score);
 }
 
-/** Rerank with the configured reranker; on failure keep fused order so chat stays available. */
 export async function rerank(query: string, candidates: RetrievedChunk[], topN: number): Promise<RetrievedChunk[]> {
   if (candidates.length === 0) return [];
   if (env.reranker === 'gemini') {

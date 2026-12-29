@@ -100,7 +100,6 @@ export function ConversationHistory({
                       <span className={`min-w-0 flex-1 truncate text-sm ${active ? "font-semibold" : ""}`}>{conversation.title}</span>
                       <span className="shrink-0 text-xs tabular-nums text-muted group-focus-within:opacity-0 group-hover:opacity-0 pointer-coarse:opacity-100!">{formatWhen(conversation.updatedAt)}</span>
                     </button>
-                    {/* Takes the place of the time on hover or focus; always shown on touch. */}
                     <button
                       type="button"
                       onClick={() => {

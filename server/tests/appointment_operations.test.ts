@@ -27,7 +27,6 @@ function futureOffset(): number {
   return 7 + Math.floor(Math.random() * 40);
 }
 
-/** A local wall-time ISO start `offsetDays` ahead at a random half hour between 06:00 and 22:30. */
 function startAt(offsetDays: number): string {
   return `${futureDate(offsetDays)}T${appointmentTime()}`;
 }

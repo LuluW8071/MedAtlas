@@ -68,7 +68,6 @@ export function MessageBubble({
   }
 
   if (isStreaming && !message.content) return <ThinkingBlock message={message} isStreaming={isStreaming} />;
-  // The request failed before any text arrived; the error is shown by the composer.
   if (!message.content) return null;
 
   const offered = message.suggestion ?? (isLatest ? suggestion : undefined);

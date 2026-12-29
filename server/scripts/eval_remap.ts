@@ -1,4 +1,3 @@
-/** Re-point an eval dataset's ground-truth chunk ids at another chunking of the same corpus. A new chunk is relevant when it contains the evidence quote; otherwise when it holds most of the old chunk's text. Run from server/: SOURCE=medatlas_gemma_prefix QDRANT_COLLECTION=<new> bun scripts/eval_remap.ts eval/gale_eval_v1.dataset.json eval/gale_eval_v1.dataset.<name>.json */
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import { env } from '../src/config/env.js';

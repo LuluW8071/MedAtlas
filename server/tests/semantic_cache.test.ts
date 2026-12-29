@@ -4,7 +4,6 @@ import { test } from 'node:test';
 import { agentConfig } from '../src/config/agent_config.js';
 import { acceptSemanticHit, cosineFromRedis, hasNegation, keyToUuid, semanticLookup, type SemanticDeps } from '../src/service/answer_cache.js';
 
-// .env may disable or retune the cache; these tests need the defaults.
 Object.assign(agentConfig.semanticCache as object, { enabled: true, threshold: 0.92 });
 
 const payload = (over: Record<string, unknown> = {}) => ({ answer: 'a', citations: [], ...over });

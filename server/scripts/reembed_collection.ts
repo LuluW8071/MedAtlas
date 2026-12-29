@@ -1,4 +1,3 @@
-/** Copy every chunk (same ids and payloads) from QDRANT_SOURCE into QDRANT_COLLECTION, re-embedding with EMBEDDING_URL. Run: QDRANT_SOURCE=medatlas QDRANT_COLLECTION=medatlas_gemma EMBEDDING_URL=http://127.0.0.1:8090 EMBEDDING_DIMENSIONS=768 bun scripts/reembed_collection.ts */
 import { env } from '../src/config/env.js';
 import { logger } from '../src/config/logger.js';
 import { embedBatch } from '../src/service/clients/embedding_client.js';

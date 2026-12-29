@@ -12,7 +12,6 @@ after(() => { globalThis.fetch = realFetch; });
 const chunk = (id: string): RetrievedChunk => ({ id, score: 0, text: `text ${id}`, topic: 'Topic', subheadings: [], parts: 1 });
 const reply = (status: number, body: unknown = {}) => new Response(JSON.stringify(body), { status });
 
-/** Replace fetch with a scripted sequence; every call is recorded with the API key it used. */
 function script(...responses: Response[]) {
   const keys: string[] = [];
   globalThis.fetch = (async (_url: unknown, init?: RequestInit) => {

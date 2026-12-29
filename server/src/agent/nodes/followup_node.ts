@@ -9,7 +9,6 @@ const norm = (text: string) => text.trim().toLowerCase().replace(/\s+/g, ' ');
 
 const FILLER = new Set(['how', 'what', 'does', 'are', 'is', 'the', 'and', 'can', 'you', 'tell', 'about', 'usually', 'typically', 'commonly', 'common', 'generally', 'mainly', 'mostly', 'often', 'main', 'primarily', 'normally', 'really', 'be', 'would', 'like', 'explain', 'with', 'for', 'me', 'do', 'of', 'a', 'to']);
 const keywords = (text: string) => new Set((text.toLowerCase().match(/[a-z]{2,}/g) ?? []).filter(w => !FILLER.has(w)).map(w => w.replace(/(ing|ed|es|s)$/, '')));
-/** Same ask in other words ("How is X prevented?" vs "How is X usually prevented?"). */
 const sameAsk = (a: string, b: string) => {
   const [ka, kb] = [keywords(a), keywords(b)];
   const shared = [...ka].filter(w => kb.has(w)).length;
@@ -20,11 +19,9 @@ export interface Followup { label: string; question: string }
 
 const clean = (text: string) => text.trim().replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();
 
-/** Defensively turn model output into a deduped, capped list. IKA format: `QUESTION:` (invitation shown) then `TOPIC_QUERY:` (plain question a click sends). A legacy `label || question` line still parses. */
 export function parseFollowups(text: string, count: number, askedBefore: string[] = []): Followup[] {
   const seen = new Set(askedBefore.map(norm));
   const out: Followup[] = [];
-  /** A real follow-up is a short question; anything else (an obeyed injection, JSON) is dropped. */
   const add = (label: string, question: string) => {
     if (!question.endsWith('?') || label.length > 160 || seen.has(norm(question)) || askedBefore.some(a => sameAsk(a, question)) || out.some(o => sameAsk(o.question, question)) || out.length >= count) return;
     seen.add(norm(question));
@@ -45,7 +42,6 @@ export function parseFollowups(text: string, count: number, askedBefore: string[
 }
 
 const SKIP_SECTIONS = new Set(['key terms', 'resources', 'definition']);
-/** One line per topic with its section names, so the model can offer an angle the answer did not cover. */
 export function topicSections(citations: Array<{ topic: string; subheadings?: string[] }>): string {
   const byTopic = new Map<string, Set<string>>();
   for (const c of citations) {
@@ -60,7 +56,6 @@ export const citedTopics = (citations: Array<{ topic: string }>): string[] => [.
 
 export async function followupNode(state: AgentState) {
   const { citations } = state;
-  // Booking and clarification turns never suggest a topic question.
   if (!agentConfig.followup.enabled || !citations.length || state.route === 'appointment' || state.route === 'clarify') return { followups: [], followupLabels: [], followupTopics: [] };
 
   try {
@@ -73,7 +68,6 @@ export async function followupNode(state: AgentState) {
       topics: topicSections(citations),
     });
     const response = await chatModel.invoke([{ role: 'user', content: prompt }], {
-      // Keep suggestions out of the user-facing token stream.
       tags: ['langsmith:nostream'],
     });
     const items = parseFollowups(messageText(response), agentConfig.followup.count, asked);

@@ -9,7 +9,6 @@ export type NoteKind = 'symptom' | 'complication';
 
 interface HealthDoc {
   _id: ObjectId;
-  /** The authenticated account. Never a typed name or email. */
   userId: string;
   personKey: string;
   kind: NoteKind;
@@ -27,7 +26,6 @@ const notes = () => getDb().collection<HealthDoc>('health_context');
 
 export const healthNotesEnabled = (key = env.healthDataKey) => Boolean(key) && Buffer.from(key!, 'base64').length === 32;
 
-/** AES-256-GCM; the account and person are bound as authenticated data so a row cannot be replayed under another owner. */
 export function encryptText(text: string, aad: string, key = env.healthDataKey) {
   if (!healthNotesEnabled(key)) throw new Error('HEALTH_DATA_KEY is not configured');
   const iv = randomBytes(12);
@@ -68,7 +66,6 @@ export async function updateNote(userId: string, id: string, text: string, now =
   return (await notes().updateOne({ _id: row._id, userId }, { $set: { ...box, updatedAt: now } })).modifiedCount === 1;
 }
 
-/** One note by id, or everything for a person, or everything for the account. Returns how many were removed. */
 export async function deleteNotes(userId: string, scope: { id?: string; person?: string }): Promise<number> {
   if (scope.id) return ObjectId.isValid(scope.id) ? (await notes().deleteOne({ _id: new ObjectId(scope.id), userId })).deletedCount : 0;
   return (await notes().deleteMany({ userId, ...(scope.person ? { personKey: scope.person } : {}) })).deletedCount;

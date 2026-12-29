@@ -1,4 +1,3 @@
-/** Freeze the rerank eval inputs: a stratified dev / held-out split and the production hybrid top-15 candidates (with text) per query, so every prompt variant ranks identical candidates. Run from server/: QDRANT_COLLECTION=medatlas_gemma_960_ov50 EMBEDDING_DIMENSIONS=768 EMBEDDING_QUERY_PREFIX="task: search result | query: " bun scripts/rerank_eval_candidates.ts [--per-split 60] [--seed 7] */
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import { env } from '../src/config/env.js';
@@ -14,7 +13,6 @@ const random = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 42949
 type Row = { id: string; query: string; difficulty: string; chunkIds: string[] };
 const rows = (JSON.parse(readFileSync('eval/gale_eval_v1.dataset.960.json', 'utf8')) as { queries: Row[] }).queries;
 
-// Stratify by difficulty, shuffle each stratum, then deal alternately to dev and held-out.
 const byDifficulty = new Map<string, Row[]>();
 for (const row of rows) byDifficulty.set(row.difficulty, [...(byDifficulty.get(row.difficulty) ?? []), row]);
 const dev: Row[] = [];

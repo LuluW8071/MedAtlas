@@ -7,7 +7,6 @@ export const normalize = (text: string) => text
   .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
   .toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** Every `# topic` block of the corpus as [title, markdown]. */
 export function corpusTopics(): Array<[string, string]> {
   return readFileSync(corpusPath, 'utf8')
     .split(/^(?=# )/m)

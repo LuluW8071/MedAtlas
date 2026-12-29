@@ -11,7 +11,6 @@ import { buildBookingPrompt } from '../prompt/prompt_loader.js';
 import { bookingTools } from '../tools/index.js';
 import type { AgentState } from '../state.js';
 
-// A short bounded tool loop: save details, look up, ask for confirmation, then act. Writes are gated in code (see booking_context.ts).
 const MAX_STEPS = 6;
 const modelWithTools = bookingModel.bindTools(bookingTools, { parallel_tool_calls: false });
 const toolsByName: Record<string, StructuredToolInterface> = Object.fromEntries(bookingTools.map(tool => [tool.name, tool]));
@@ -38,7 +37,6 @@ function toCall(rawName: string, pairs: Array<[string, string]>, index: number):
   return { name: tool.name, args, id: `markup-${Date.now()}-${index}`, type: 'tool_call' };
 }
 
-/** Local models sometimes print their native tool calls as text (<ifm|tool_call> or <function name="..."><param ...>, possibly several in one reply); read them back into real calls. */
 export function parseMarkupCalls(text: string): MarkupCall[] {
   const ifmName = text.match(/<ifm\|tool_call>\s*([\w-]+)/)?.[1];
   if (ifmName) {
@@ -82,7 +80,6 @@ function confirmedAppointmentContext(messages: AgentState['messages']): string {
   return [...appointments.values()].join('\n');
 }
 
-/** Memory for this thread, refreshed so the one-hour clock restarts on every booking turn. A Redis outage degrades to "nothing known". */
 async function loadMemory(threadId: string | undefined): Promise<BookingMemory> {
   if (!threadId) return { people: {} };
   try {
@@ -105,7 +102,6 @@ async function runTool(call: NonNullable<AIMessage['tool_calls']>[number], confi
   }
 }
 
-/** One booking turn: remember details, ask for what is missing, confirm, then act and report the result in natural language. */
 export async function bookingNode(state: AgentState, config?: RunnableConfig) {
   logger.info({ messageCount: state.messages.length }, 'booking node start');
 
@@ -128,7 +124,6 @@ export async function bookingNode(state: AgentState, config?: RunnableConfig) {
     let response: AIMessage = await modelWithTools.invoke([{ role: 'system', content: systemPrompt }, ...history, ...turn]);
     if (!response.tool_calls?.length && TOOL_MARKUP.test(messageText(response))) {
       const parsed = parseMarkupCalls(messageText(response));
-      // Rebuild the AI turn with real tool calls so history and the tool results line up.
       response = parsed.length
         ? new AIMessage({ content: '', tool_calls: parsed })
         : new AIMessage('Sorry, I could not process that. Could you tell me the details again?');
@@ -139,13 +134,11 @@ export async function bookingNode(state: AgentState, config?: RunnableConfig) {
     for (const call of calls) turn.push(await runTool(call, toolConfig));
   }
 
-  // The step cap ended on a tool result: one last call without tools words it for the user.
   if (turn.at(-1)?.type === 'tool') turn.push(await bookingModel.invoke([{ role: 'system', content: systemPrompt }, ...history, ...turn]));
 
   const last = turn.at(-1);
   const reply = (last && last.type === 'ai' ? messageText(last) : '') || 'Sorry, something went wrong. Could you try again?';
   logger.info({ steps: turn.length, tools: turn.flatMap(message => (message instanceof AIMessage ? message.tool_calls ?? [] : [])).map(call => call.name) }, 'booking node done');
 
-  // Keep calls and results in history so later turns see what was done.
   return { messages: turn, retrievedContext: '', refinedContext: reply, citations: [] };
 }

@@ -25,7 +25,6 @@ export function Composer({
   input: string;
   loading: boolean;
   mood: AxolotlMood;
-  /** Full-size mascot, for the empty chat. */
   large: boolean;
   onInputChange: (value: string) => void;
   onSend: () => void;

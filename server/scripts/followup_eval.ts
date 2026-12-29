@@ -1,4 +1,3 @@
-/** Follow-up question eval on saved answers: runs the real followupNode (separate LLM call) and checks format, grounding, repetition and prompt-injection resistance. bun scripts/followup_eval.ts [--out eval/followup_eval.results.json]. Needs the chat model reachable. */
 import 'dotenv/config';
 import { readFileSync, writeFileSync } from 'node:fs';
 

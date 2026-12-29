@@ -12,7 +12,6 @@ export function getHistoryGroup(updatedAt: number): HistoryGroup {
   return "Older";
 }
 
-/** Clock time for the last two days, then the weekday, then the date. */
 export function formatWhen(updatedAt: number): string {
   const group = getHistoryGroup(updatedAt);
   const options: Intl.DateTimeFormatOptions =

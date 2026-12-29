@@ -1,4 +1,3 @@
-/** RAG query check: router rewrite -> hybrid+rerank retrieval, for knowledge_base cases of eval/router_eval.cases*.json that list expected terms (`has`). Reports whether the rewritten query holds them and whether the top-5 chunks (topic or text) do. Run from server/: bun scripts/rag_query_eval.ts [--limit 60] [--out file]. Needs router LLM, embedder, Qdrant. */
 import 'dotenv/config';
 import { readFileSync, writeFileSync } from 'node:fs';
 
@@ -11,7 +10,6 @@ type Case = { cat: string; history?: Array<[string, string]>; message: string; r
 const argv = process.argv.slice(2);
 const flag = (name: string, fallback: string) => argv.includes(`--${name}`) ? argv[argv.indexOf(`--${name}`) + 1] : fallback;
 const all = ['cases', 'cases.wide'].flatMap(f => JSON.parse(readFileSync(`eval/router_eval.${f}.json`, 'utf8')) as Case[]).filter(c => c.route === 'knowledge_base' && c.has?.length);
-// Spread over categories, history cases first: those are where the rewrite matters.
 const byCat = Object.values(Object.groupBy(all, c => c.cat)) as Case[][];
 const picked = Array.from({ length: 20 }, (_, i) => byCat.map(g => g[i]).filter(Boolean)).flat().slice(0, Number(flag('limit', '60')));
 useTopicTitles(JSON.parse(readFileSync('eval/router_topics.json', 'utf8')));

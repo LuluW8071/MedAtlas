@@ -1,4 +1,3 @@
-/** Extract markdown, figures and page-aware section metadata from a PDF with MuPDF (the engine behind PyMuPDF). */
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
 
 import * as mupdf from 'mupdf';
@@ -24,18 +23,14 @@ const IMAGE_SCALE = 2;
 export interface PdfSection { topic: string; heading: string; pageStart: number; pageEnd: number }
 export interface PdfExtraction { markdown: string; sections: PdfSection[]; pageCount: number; pages: number; images: number }
 export interface PdfExtractOptions {
-  /** First page to read, 0-based. */
   start?: number;
-  /** Number of pages to read; default is all. */
   count?: number;
-  /** Directory for extracted figures; omitted means figures are linked but not saved. */
   imagesDir?: string;
   onProgress?: (done: number, total: number) => void;
 }
 
 const yieldToEventLoop = () => new Promise<void>(resolve => setImmediate(resolve));
 
-/** Pages are read one at a time with a yield in between, so a long book does not freeze the server. */
 export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions = {}): Promise<PdfExtraction> {
   const imagesDir = options.imagesDir;
   const doc = mupdf.Document.openDocument(buffer, 'application/pdf');
@@ -143,8 +138,6 @@ export async function extractPdf(buffer: Uint8Array, options: PdfExtractOptions 
         const overlap = Math.max(0, Math.min(rect[3], pageHeight * HEADER_BAND) - rect[1]) + Math.max(0, rect[3] - Math.max(rect[1], pageHeight * FOOTER_BAND));
         return overlap / height <= 0.5;
       })
-      // The picture plus only the short labels that overlap it: no frame, no neighbouring page text.
-      // Labels must sit on the picture: a heading or body line merely near its edge would drag page text into the crop.
       .map(({ rect }) => labelRects.filter(label => mostlyOver(rect, label)).reduce(union, rect));
   }
 

@@ -4,7 +4,6 @@ import test from 'node:test';
 import { parseFollowups as parseItems } from '../src/agent/nodes/followup_node.js';
 import { passthroughAnswer } from '../src/agent/nodes/refiner_node.js';
 
-/** Questions only, for the plain-question cases. */
 const parseFollowups = (text: string, count: number, asked: string[] = []) => parseItems(text, count, asked).map(item => item.question);
 
 test('NONE and empty output give no followups', () => {

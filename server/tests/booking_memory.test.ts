@@ -10,7 +10,6 @@ import {
 
 let redis: Redis | undefined;
 before(async () => { redis = await getRedisClient().catch(() => undefined); });
-// Resolved at call time: skipped when Redis is down.
 const skip = process.env.SKIP_REDIS_TESTS ? 'Redis tests skipped' : false;
 const threads: string[] = [];
 const thread = () => { const id = `test-${randomUUID()}`; threads.push(id); return id; };

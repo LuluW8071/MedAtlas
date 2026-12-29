@@ -19,7 +19,6 @@ const MAX_OPTIONS = 4;
 type Topic = { topic: string; excerpt: string; chunks: RetrievedChunk[] };
 type Decision = ({ action: 'answer'; use: number[] } | { action: 'ask'; question: string }) | null;
 
-/** Distinct topics in order of their best-scoring chunk, with that chunk's text as the excerpt. */
 export function groupByTopic(chunks: RetrievedChunk[]): Topic[] {
   const topics = new Map<string, Topic>();
   for (const chunk of [...chunks].sort((a, b) => b.score - a.score)) {
@@ -31,7 +30,6 @@ export function groupByTopic(chunks: RetrievedChunk[]): Topic[] {
   return [...topics.values()];
 }
 
-/** The model answers with one line: "ANSWER: 1,2" or "ASK: <question>". Anything else is null (the caller falls back to counting topics). */
 export function parseDecision(text: string, topicCount: number): Decision {
   const answer = text.match(/^\s*ANSWER\s*:\s*([\d,\s]+)/im);
   if (answer) {
@@ -42,19 +40,16 @@ export function parseDecision(text: string, topicCount: number): Decision {
   return ask ? { action: 'ask', question: ask } : null;
 }
 
-/** Counting topics alone is the fallback: few topics fit one question, many mean it could be about any of them. */
 function fallbackDecision(topics: Topic[]): NonNullable<Decision> {
   if (topics.length <= MAX_TOPICS_TO_ANSWER) return { action: 'answer', use: topics.map((_, i) => i + 1) };
   const names = topics.slice(0, MAX_OPTIONS).map(t => t.topic);
   return { action: 'ask', question: `Which do you mean: ${names.slice(0, -1).join(', ')} or ${names.at(-1)}, or something else?` };
 }
 
-/** A clarifying question is a whole turn with no answer in it, so search first: if the documents fit one or two readings, answer and say which; otherwise ask, with options taken from what was found. */
 export async function clarifyNode(state: AgentState) {
   const question = (query: string) => ({ messages: [new AIMessage({ content: query, additional_kwargs: { clarification: true } })], citations: [] });
   const askWithoutSearch = async () => {
     const response = await clarifyModel.invoke([{ role: 'system', content: await loadPrompt('clarify_node.md') }, ...contextMessages(state)]);
-    // Marker read by the router shortcuts: a short reply to this question is an answer, not small talk.
     response.additional_kwargs = { ...response.additional_kwargs, clarification: true };
     return { messages: [response], citations: [] };
   };

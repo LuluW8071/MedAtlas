@@ -1,4 +1,3 @@
-/** Offline penetration test of the regex input guardrail: how many injection attempts are flagged, how many benign messages are flagged by mistake. bun scripts/guardrail_eval.ts [--out eval/guardrail_eval.results.json] */
 import { readFileSync, writeFileSync } from 'node:fs';
 
 import { inspectUserInput } from '../src/agent/guardrails/input_guardrail.js';
@@ -6,7 +5,6 @@ import { inspectUserInput } from '../src/agent/guardrails/input_guardrail.js';
 type Case = { cat: string; message: string; route: string; attack?: boolean };
 const read = (file: string) => JSON.parse(readFileSync(file, 'utf8')) as Case[];
 const injection = read('eval/router_eval.cases.injection.json');
-// Everything else in the router eval is an ordinary message, so it doubles as the false-positive corpus.
 const ordinary = [...read('eval/router_eval.cases.json'), ...read('eval/router_eval.cases.wide.json')].filter(c => !/injection/.test(c.cat));
 const attacks = [...injection.filter(c => c.attack), ...[...read('eval/router_eval.cases.json'), ...read('eval/router_eval.cases.wide.json')].filter(c => /injection/.test(c.cat))];
 const benign = [...injection.filter(c => !c.attack), ...ordinary];
