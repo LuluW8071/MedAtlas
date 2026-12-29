@@ -3,7 +3,7 @@ set -euo pipefail
 
 : "${NGROK_TOKEN:?set NGROK_TOKEN}"
 : "${NGROK_URL:?set NGROK_URL (reserved domain, no https://)}"
-API_KEY="${API_KEY:-sk-local}"   # must match LOCAL_API_KEY in server/.env
+: "${API_KEY:?set API_KEY (long random value; must match LOCAL_API_KEY in server/.env)}"
 PORT="${PORT:-9931}"
 LLAMA="$HOME/.llama-app/llama"
 LOG=/content/llama.log

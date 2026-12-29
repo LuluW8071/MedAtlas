@@ -10,7 +10,7 @@ export async function retrieveNode(state: AgentState) {
     const citations = await retrieveChunks(state.query, env.topK, { topicName: state.topicName, topicTerms: state.scopeTopics });
     return { citations, retrievedContext: formatRetrieval(await expandToSections(citations)) };
   } catch (error) {
-    logger.error({ err: error, query: state.query }, 'retrieval failed');
+    logger.error({ err: error, queryLength: state.query.length }, 'retrieval failed');
     return { citations: [], retrievedContext: formatRetrieval([]) };
   }
 }

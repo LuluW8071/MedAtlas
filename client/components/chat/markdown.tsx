@@ -17,8 +17,8 @@ const components: Components = {
   ),
   pre: ({ children }) => <pre>{children}</pre>,
   img: ({ src }) => {
-    if (typeof src !== "string" || !src) return null;
-    const url = /^https?:\/\//.test(src) ? src : `${apiUrl}/kb-images/${src.split("/").pop()}`;
+    if (typeof src !== "string" || !src || /^([a-z][a-z0-9+.-]*:|\/\/)/i.test(src)) return null;
+    const url = `${apiUrl}/kb-images/${src.split("/").pop()}`;
     return (
       <span className="my-3 block w-fit max-w-full">
         <img src={url} alt="" loading="lazy" onError={(event) => { event.currentTarget.parentElement?.setAttribute("hidden", ""); }} className="max-h-80 max-w-full rounded-xl bg-white object-contain" />

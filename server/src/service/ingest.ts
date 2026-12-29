@@ -166,7 +166,7 @@ function startIngestJob(chunks: KnowledgeBaseChunk[]): IngestJob {
     })
     .catch(error => {
       job.status = 'failed';
-      job.error = error instanceof Error ? error.message : 'Ingestion failed';
+      job.error = 'Ingestion failed';
       logger.error({ err: error, jobId: job.jobId }, 'ingest job failed');
     });
 
@@ -234,7 +234,10 @@ function startPdfIngestJob(buffer: Buffer, filename: string, startPage: number, 
 
     const chunks = await fitChunks(processKnowledgeBase(extraction.markdown));
     logger.info({ filename, pages: extraction.pages, images: extraction.images, chunks: chunks.length }, 'pdf chunked');
-    if (chunks.length === 0) throw new Error('PDF contains no extractable topics');
+    if (chunks.length === 0) {
+      Object.assign(job, { status: 'failed', error: 'PDF contains no extractable topics' });
+      return;
+    }
 
     Object.assign(job, { total: chunks.length, stage: 'embedding' });
     await ingestChunks(chunks, progress => Object.assign(job, progress), pageEnricher(extraction.sections, filename));
@@ -243,7 +246,7 @@ function startPdfIngestJob(buffer: Buffer, filename: string, startPage: number, 
     logger.info({ ...job }, 'pdf ingest job completed');
   })().catch(error => {
     job.status = 'failed';
-    job.error = error instanceof Error ? error.message : 'Ingestion failed';
+    job.error = 'Ingestion failed';
     logger.error({ err: error, jobId: job.jobId }, 'pdf ingest job failed');
   });
 
@@ -328,9 +331,8 @@ async function handleIngestRequest(
 
     response.status(201).json({ message: 'Document topics stored successfully', chunks: chunks.length });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Ingestion failed';
-    logger.error({ err: error, message }, 'document ingestion failed');
-    response.status(500).json({ error: message });
+    logger.error({ err: error }, 'document ingestion failed');
+    response.status(500).json({ error: 'Ingestion failed' });
   }
 }
 

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { requireAdmin } from '../service/auth.js';
 import {
   deleteNamespaceRoute,
   listNamespacesRoute,
@@ -8,7 +9,7 @@ import {
 const router = Router();
 
 router.get('/pinecone/health', pineconeHealthRoute);
-router.get('/pinecone/collections', listNamespacesRoute);
-router.delete('/pinecone/collections/:namespace', deleteNamespaceRoute);
+router.get('/pinecone/collections', requireAdmin, listNamespacesRoute);
+router.delete('/pinecone/collections/:namespace', requireAdmin, deleteNamespaceRoute);
 
 export default router;

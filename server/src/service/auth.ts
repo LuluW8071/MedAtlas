@@ -33,7 +33,7 @@ const scrypt = promisify(scryptCallback);
 const sessionCookie = 'medatlas_session';
 const sessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;
 const cookieSameSite = process.env.NODE_ENV === 'production' ? 'None' : 'Lax';
-const cookieSecure = process.env.NODE_ENV === 'production' ? '; Secure' : '';
+const cookieSecure = process.env.NODE_ENV === 'production' || env.clientUrl.startsWith('https://') ? '; Secure' : '';
 
 function setSessionCookie(response: Parameters<RequestHandler>[1], token: string) {
   response.append('Set-Cookie', `${sessionCookie}=${token}; HttpOnly; Path=/; SameSite=${cookieSameSite}; Max-Age=${sessionLifetimeMs / 1000}${cookieSecure}`);
@@ -82,6 +82,10 @@ export const signUpRoute: RequestHandler = async (request, response) => {
   }
 
   const { email, password } = parsed.data;
+  if (env.adminEmails.includes(email)) {
+    response.status(409).json({ error: 'An account with this email already exists' });
+    return;
+  }
   try {
     const id = randomUUID();
     await ensureIndexes();
@@ -159,6 +163,16 @@ export const requireAuth: RequestHandler = async (request, response, next) => {
   }
 };
 
+export const requireAdmin: RequestHandler[] = [requireAuth, async (_request, response, next) => {
+  try {
+    const user = await users().findOne({ _id: response.locals.userId as string });
+    if (user && env.adminEmails.includes(user.email)) return next();
+    response.status(403).json({ error: 'Admin access required' });
+  } catch {
+    response.status(500).json({ error: 'Could not verify session' });
+  }
+}];
+
 export async function claimConversation(userId: string, threadId: string) {
   await threadOwners().updateOne({ _id: threadId }, { $setOnInsert: { userId } }, { upsert: true });
   return (await threadOwners().findOne({ _id: threadId }))?.userId === userId;
@@ -224,7 +238,10 @@ export const googleCallbackRoute: RequestHandler = async (request, response) => 
     const existing = await users().findOne({ email });
     const userId = existing?._id ?? randomUUID();
     if (!existing) await users().insertOne({ _id: userId, email, googleId: profile.sub, createdAt: Date.now() });
-    else if (profile.sub && existing.googleId !== profile.sub) await users().updateOne({ _id: userId }, { $set: { googleId: profile.sub } });
+    else if (profile.sub && existing.googleId !== profile.sub) {
+      await users().updateOne({ _id: userId }, { $set: { googleId: profile.sub }, $unset: { passwordHash: '' } });
+      await sessions().deleteMany({ userId });
+    }
     await createSession(userId, response);
     response.redirect(env.clientUrl);
   } catch {

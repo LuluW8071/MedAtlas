@@ -4,10 +4,6 @@ import { namespaceParamsSchema } from '../schemas/api.js';
 import { bumpCorpusGeneration } from './answer_cache.js';
 import { qdrant, resetEnsuredCollection } from './clients/qdrant_client.js';
 
-function errorMessage(error: unknown): string {
-  return error instanceof Error ? error.message : 'Qdrant request failed';
-}
-
 export async function checkPineconeHealth(): Promise<{ status: 'ok'; service: 'pinecone' }> {
   await qdrant.getCollections();
   return { status: 'ok', service: 'pinecone' };
@@ -46,7 +42,7 @@ export const pineconeHealthRoute: RequestHandler = async (_request, response): P
     response.status(503).json({
       status: 'error',
       service: 'pinecone',
-      error: errorMessage(error),
+      error: 'Qdrant is unavailable',
     });
   }
 };
@@ -56,11 +52,16 @@ export const listNamespacesRoute: RequestHandler = async (_request, response): P
     response.json(await listPineconeNamespaces());
   } catch (error) {
     logger.error({ err: error }, 'Pinecone namespace listing failed');
-    response.status(500).json({ error: errorMessage(error) });
+    response.status(500).json({ error: 'Could not list collections' });
   }
 };
 
 export const deleteNamespaceRoute: RequestHandler = async (request, response): Promise<void> => {
+  const params = namespaceParamsSchema.safeParse(request.params);
+  if (!params.success) {
+    response.status(400).json({ error: params.error.issues[0]?.message ?? 'Invalid namespace' });
+    return;
+  }
   try {
     await deletePineconeNamespace(request.params.namespace);
     response.status(204).send();
@@ -69,6 +70,6 @@ export const deleteNamespaceRoute: RequestHandler = async (request, response): P
       { err: error, namespace: request.params.namespace },
       'Pinecone namespace deletion failed',
     );
-    response.status(500).json({ error: errorMessage(error) });
+    response.status(500).json({ error: 'Could not delete collection' });
   }
 };

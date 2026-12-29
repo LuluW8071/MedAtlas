@@ -58,7 +58,7 @@ export async function clarifyNode(state: AgentState) {
   try {
     topics = groupByTopic(await retrieveChunks(state.query, SEARCH_DEPTH)).slice(0, MAX_TOPICS_SHOWN);
   } catch (error) {
-    logger.warn({ err: error, query: state.query }, 'clarify search failed; asking without it');
+    logger.warn({ err: error, queryLength: state.query.length }, 'clarify search failed; asking without it');
     return askWithoutSearch();
   }
   if (!topics.length) return askWithoutSearch();
@@ -83,7 +83,7 @@ export async function clarifyNode(state: AgentState) {
     return question(final.question);
   }
   const chosen = final.use.slice(0, MAX_TOPICS_TO_ANSWER).map(i => topics[i - 1]);
-  logger.info({ topics: chosen.map(t => t.topic) }, 'clarify: answering from the search');
+  logger.info({ topics: chosen.length }, 'clarify: answering from the search');
   const citations = chosen.flatMap(t => t.chunks).sort((a, b) => b.score - a.score).slice(0, env.topK);
   return { route: 'knowledge_base' as const, clarifyAssumption: true, citations, retrievedContext: formatRetrieval(await expandToSections(citations)) };
 }

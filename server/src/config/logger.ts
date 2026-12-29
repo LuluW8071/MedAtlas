@@ -2,7 +2,7 @@ import pino from 'pino';
 import { env } from './env.js';
 
 export const logger = pino({
-  level: 'debug',
+  level: env.logLevel,
   transport: {
     target: 'pino-pretty',
     options: {

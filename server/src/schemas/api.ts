@@ -77,7 +77,7 @@ export const ingestJobParamsSchema = z.object({
 export type RetrieveRequest = z.infer<typeof retrieveRequestSchema>;
 
 export const agentRequestSchema = z.object({
-  message: z.string().trim().min(1),
+  message: z.string().trim().min(1).max(4000),
   threadId: z.string().uuid().openapi({
     format: 'uuid',
     example: '550e8400-e29b-41d4-a716-446655440000',

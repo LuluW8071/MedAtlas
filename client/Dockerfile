@@ -11,5 +11,7 @@ ARG NEXT_PUBLIC_API_URL=http://localhost:4000
 ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
 RUN bun run --cwd client build
 WORKDIR /app/client
+RUN chown -R bun:bun .next
+USER bun
 EXPOSE 3000
 CMD ["bun", "run", "start"]

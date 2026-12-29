@@ -74,7 +74,7 @@ export async function retrieveChunks(
 ): Promise<RetrievedChunk[]> {
   const limit = Math.min(Math.max(Math.trunc(topK), 1), env.retrieveTopK);
 
-  logger.info({ query, topK: limit, ...filters }, 'retrieving knowledge-base chunks');
+  logger.info({ queryLength: query.length, topK: limit, filters: Object.keys(filters) }, 'retrieving knowledge-base chunks');
 
   const vector = await embedQuery(query);
   const topicTerms = filters.topicTerms?.length ? filters.topicTerms : filters.topic || !filters.topicName ? undefined : await matchTopics(filters.topicName);
@@ -109,9 +109,8 @@ async function handleRetrieveRequest(
 
     response.status(200).json({ query, results: chunks });
   } catch (error) {
-    const message = error instanceof Error ? error.message : 'Retrieval failed';
-    logger.error({ err: error, message }, 'knowledge-base retrieval failed');
-    response.status(500).json({ error: message });
+    logger.error({ err: error }, 'knowledge-base retrieval failed');
+    response.status(500).json({ error: 'Retrieval failed' });
   }
 }
 

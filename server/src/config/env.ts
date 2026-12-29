@@ -14,6 +14,8 @@ const geminiKeys = (optionalEnv('GEMINI_API_KEYS') ?? '').split(',').map(key => 
 
 export const env = {
   port: positiveIntegerEnv('PORT', 4000),
+  host: optionalEnv('HOST', '127.0.0.1')!,
+  adminEmails: (optionalEnv('ADMIN_EMAILS', '') ?? '').split(',').map(email => email.trim().toLowerCase()).filter(Boolean),
   clientUrl: optionalEnv('CLIENT_URL', 'http://localhost:3000')!,
   redisUrl: optionalEnv('REDIS_URL', 'redis://127.0.0.1:6380')!,
   mongoUri: optionalEnv('MONGODB_URI', 'mongodb://127.0.0.1:27017')!,

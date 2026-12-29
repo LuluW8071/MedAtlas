@@ -90,8 +90,6 @@ registry.registerPath({
   responses: { 204: { description: 'Session ended' } },
 });
 
-const redisListResponseSchema = z.record(z.string(), z.unknown());
-
 registry.registerPath({
   method: 'post',
   path: '/agent/invoke',
@@ -149,55 +147,6 @@ registry.registerPath({
   responses: {
     200: { description: 'Account conversations', content: { 'application/json': { schema: conversationsResponseSchema } } },
     401: { description: 'Authentication required', content: { 'application/json': { schema: errorSchema } } },
-  },
-});
-
-registry.registerPath({
-  method: 'get',
-  path: '/redis',
-  tags: ['Redis'],
-  summary: 'List Redis contents',
-  request: {
-    query: z.object({
-      key: z.string().min(1).optional().openapi({
-        description: 'Exact Redis key to return',
-      }),
-    }),
-  },
-  responses: {
-    200: {
-      description: 'Redis key-value contents',
-      content: { 'application/json': { schema: redisListResponseSchema } },
-    },
-    500: { description: 'Redis listing failed' },
-  },
-});
-
-registry.registerPath({
-  method: 'delete',
-  path: '/redis',
-  tags: ['Redis'],
-  summary: 'Clear Redis contents',
-  request: {
-    query: z.object({
-      key: z.string().min(1).optional().openapi({
-        description: 'Delete only this Redis key; omit to clear the database',
-      }),
-    }),
-  },
-  responses: {
-    200: {
-      description: 'Redis contents cleared',
-      content: {
-        'application/json': {
-          schema: z.union([
-            z.object({ message: z.string() }),
-            z.object({ key: z.string(), deleted: z.number().int().nonnegative() }),
-          ]),
-        },
-      },
-    },
-    500: { description: 'Redis clear failed' },
   },
 });
 

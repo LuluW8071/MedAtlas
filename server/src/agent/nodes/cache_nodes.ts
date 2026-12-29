@@ -60,11 +60,11 @@ async function rewriteCached(answer: string): Promise<string> {
 
 export async function cacheLookupNode(state: AgentState) {
   if (isRepeatedQuestion(state)) {
-    logger.info({ query: state.query }, 'cache lookup skipped: repeated question');
+    logger.info({ queryLength: state.query.length }, 'cache lookup skipped: repeated question');
     return {};
   }
   const cached = await lookup(state.query);
-  logger.info({ query: state.query, hit: Boolean(cached) }, 'cache lookup');
+  logger.info({ queryLength: state.query.length, hit: Boolean(cached) }, 'cache lookup');
   if (!cached) return {};
   if (!answerAlreadyGiven(state, cached.answer)) return hit(cached, state.query);
   return hit({ ...cached, answer: await rewriteCached(cached.answer) }, state.query);
